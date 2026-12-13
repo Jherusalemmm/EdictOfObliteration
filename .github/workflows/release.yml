@@ -1,0 +1,70 @@
+name: Prepare and publish Windows release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (for example 1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $v = $env:GITHUB_REF_NAME.TrimStart('v', 'V')
+          } else {
+            $v = "${{ inputs.version }}"
+          }
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version: $v" }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Run checks
+        shell: pwsh
+        run: dotnet run --project tests/Checks -c Release -p:Version=${{ steps.ver.outputs.version }} -- ${{ steps.ver.outputs.version }}.0
+
+      - name: Build package
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.ver.outputs.version }}
+          RELEASE_REPOSITORY: ${{ github.repository }}
+        run: ./scripts/Publish-Release.ps1 -Version $env:RELEASE_VERSION -Repository $env:RELEASE_REPOSITORY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: artifacts/
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+          VER: ${{ steps.ver.outputs.version }}
+        run: |
+          $dir = "artifacts/$env:VER"
+          gh release create $env:TAG_NAME `
+            "$dir/EdictOfObliteration.exe" `
+            "$dir/EdictOfObliteration.exe.sha256" `
+            "artifacts/EdictOfObliteration-$env:VER-win-x64.zip" `
+            --title "Edict of Obliteration $env:TAG_NAME" `
+            --generate-notes

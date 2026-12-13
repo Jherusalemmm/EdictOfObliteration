@@ -1,0 +1,673 @@
+{
+  "apps": [
+    {
+      "id": "Brave.Brave",
+      "name": "Brave Browser",
+      "category": "Tarayıcılar",
+      "description": "Dahili reklam engelleyicili Chromium tarayıcısı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Google.Chrome",
+      "name": "Google Chrome",
+      "category": "Tarayıcılar",
+      "description": "Google web tarayıcısı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Microsoft.Edge",
+      "name": "Microsoft Edge",
+      "category": "Tarayıcılar",
+      "description": "Microsoft Chromium tabanlı web tarayıcısı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Mozilla.Firefox",
+      "name": "Mozilla Firefox",
+      "category": "Tarayıcılar",
+      "description": "Açık kaynaklı, gizlilik odaklı web tarayıcısı"
+    },
+    {
+      "id": "Opera.Opera",
+      "name": "Opera",
+      "category": "Tarayıcılar",
+      "description": "Opera web tarayıcısı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Opera.OperaGX",
+      "name": "Opera GX",
+      "category": "Tarayıcılar",
+      "description": "Oyuncular için RAM/CPU sınırlayıcılı tarayıcı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Zen-Team.Zen-Browser",
+      "name": "Zen Browser",
+      "category": "Tarayıcılar",
+      "description": "Firefox tabanlı modern ve gizlilik odaklı tarayıcı"
+    },
+    {
+      "id": "7zip.7zip",
+      "name": "7-Zip",
+      "category": "Araçlar",
+      "description": "Hafif ve açık kaynaklı dosya sıkıştırma aracı"
+    },
+    {
+      "id": "Microsoft.Sysinternals.Autoruns",
+      "name": "Autoruns",
+      "category": "Araçlar",
+      "description": "Windows otomatik başlangıç girdilerini inceleme",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Bitwarden.Bitwarden",
+      "name": "Bitwarden",
+      "category": "Araçlar",
+      "description": "Açık kaynaklı parola yöneticisi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "BleachBit.BleachBit",
+      "name": "BleachBit",
+      "category": "Araçlar",
+      "description": "Geçici dosya ve uygulama önbelleği temizliği",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Klocman.BulkCrapUninstaller",
+      "name": "Bulk Crap Uninstaller",
+      "category": "Araçlar",
+      "description": "Toplu program kaldırma ve kalıntı temizleme aracı (açık kaynak)"
+    },
+    {
+      "id": "TGRMNSoftware.BulkRenameUtility",
+      "name": "Bulk Rename Utility",
+      "category": "Araçlar",
+      "description": "Dosyaları kurallarla toplu yeniden adlandırma",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Cloudflare.Warp",
+      "name": "Cloudflare WARP",
+      "category": "Araçlar",
+      "description": "Cloudflare şifreli ağ bağlantısı istemcisi",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "CPUID.CPU-Z",
+      "name": "CPU-Z",
+      "category": "Araçlar",
+      "description": "İşlemci, anakart ve bellek bilgilerini görüntüleme",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "CrystalDewWorld.CrystalDiskInfo",
+      "name": "CrystalDiskInfo",
+      "category": "Araçlar",
+      "description": "Disk sağlık ve S.M.A.R.T. bilgileri",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "CrystalDewWorld.CrystalDiskMark",
+      "name": "CrystalDiskMark",
+      "category": "Araçlar",
+      "description": "Disk okuma ve yazma performansı ölçümü",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "voidtools.Everything",
+      "name": "Everything",
+      "category": "Araçlar",
+      "description": "Anlık dosya ve klasör arama aracı"
+    },
+    {
+      "id": "SoftDeluxe.FreeDownloadManager",
+      "name": "Free Download Manager",
+      "category": "Araçlar",
+      "description": "İndirme yönetimi ve hızlandırma aracı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Git.Git",
+      "name": "Git",
+      "category": "Araçlar",
+      "description": "Dağıtık sürüm kontrol sistemi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "TechPowerUp.GPU-Z",
+      "name": "GPU-Z",
+      "category": "Araçlar",
+      "description": "Ekran kartı bilgileri ve sensör takibi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Greenshot.Greenshot",
+      "name": "Greenshot",
+      "category": "Araçlar",
+      "description": "Ekran görüntüsü alma ve açıklama ekleme",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "REALiX.HWiNFO",
+      "name": "HWiNFO",
+      "category": "Araçlar",
+      "description": "Donanım bilgileri ve sensör izleme",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "AppWork.JDownloader",
+      "name": "JDownloader 2",
+      "category": "Araçlar",
+      "description": "Bağlantı ve indirme kuyruğu yönetimi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "KeePassXCTeam.KeePassXC",
+      "name": "KeePassXC",
+      "category": "Araçlar",
+      "description": "Yerel şifreli parola kasası",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "Skillbrains.Lightshot",
+      "name": "Lightshot",
+      "category": "Araçlar",
+      "description": "Hızlı ekran görüntüsü alma ve işaretleme",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "LocalSend.LocalSend",
+      "name": "LocalSend",
+      "category": "Araçlar",
+      "description": "Yerel ağda cihazlar arası dosya paylaşımı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Malwarebytes.Malwarebytes",
+      "name": "Malwarebytes",
+      "category": "Araçlar",
+      "description": "Zararlı yazılım tarama ve temizleme uygulaması",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "Microsoft.PowerToys",
+      "name": "Microsoft PowerToys",
+      "category": "Araçlar",
+      "description": "Windows için üretkenlik ve özelleştirme araçları",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Guru3D.Afterburner",
+      "name": "MSI Afterburner",
+      "category": "Araçlar",
+      "description": "Ekran kartı izleme ve ayar aracı",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "Notepad++.Notepad++",
+      "name": "Notepad++",
+      "category": "Araçlar",
+      "description": "Hızlı metin ve kaynak kod düzenleyici"
+    },
+    {
+      "id": "Giorgiotani.Peazip",
+      "name": "PeaZip",
+      "category": "Araçlar",
+      "description": "Açık kaynaklı arşivleme ve sıkıştırma aracı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Microsoft.Sysinternals.ProcessExplorer",
+      "name": "Process Explorer",
+      "category": "Araçlar",
+      "description": "Microsoft Sysinternals gelişmiş işlem inceleme aracı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Proton.ProtonVPN",
+      "name": "Proton VPN",
+      "category": "Araçlar",
+      "description": "Proton VPN bağlantı istemcisi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Python.Python.3.15",
+      "name": "Python 3.15",
+      "category": "Araçlar",
+      "description": "Python programlama dili ve çalışma zamanı",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "RevoUninstaller.RevoUninstaller",
+      "name": "Revo Uninstaller",
+      "category": "Araçlar",
+      "description": "Programları ve kalıntılarını temizleyen kaldırma aracı"
+    },
+    {
+      "id": "Rufus.Rufus",
+      "name": "Rufus",
+      "category": "Araçlar",
+      "description": "Önyüklenebilir USB hazırlama aracı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "ShareX.ShareX",
+      "name": "ShareX",
+      "category": "Araçlar",
+      "description": "Ekran görüntüsü, kayıt ve paylaşım aracı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "cagritaskn.SplitWire-Turkey",
+      "name": "SplitWire-Turkey (v1.5.7)",
+      "category": "Araçlar",
+      "description": "Resmi GitHub sürümünden curl ile indirilen DPI / ağ tünelleme aracı",
+      "supportsCustomLocation": false,
+      "directDownloadUrl": "https://github.com/cagritaskn/SplitWire-Turkey/releases/download/1.5.7/SplitWire-Turkey-Setup-Windows-1.5.7.exe",
+      "directDownloadFileName": "SplitWire-Turkey-Setup-Windows-1.5.7.exe",
+      "shortNotice": "Resmi GitHub v1.5.7 sürümü curl ile İndirilenler klasörüne indirilecek. Kurulum isteğe bağlıdır ve ağ sürücüsü kullanır. Devam edilsin mi?"
+    },
+    {
+      "id": "Tailscale.Tailscale",
+      "name": "Tailscale",
+      "category": "Araçlar",
+      "description": "Cihazlar arasında özel ağ bağlantısı",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "CodeSector.TeraCopy",
+      "name": "TeraCopy",
+      "category": "Araçlar",
+      "description": "Dosya kopyalama ve taşıma yönetimi",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "JAMSoftware.TreeSize.Free",
+      "name": "TreeSize Free",
+      "category": "Araçlar",
+      "description": "Disk alanını klasör bazlı görselleştiren hızlı analiz aracı"
+    },
+    {
+      "id": "Ventoy.Ventoy",
+      "name": "Ventoy",
+      "category": "Araçlar",
+      "description": "Birden çok ISO için önyüklenebilir USB aracı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "IDRIX.VeraCrypt",
+      "name": "VeraCrypt",
+      "category": "Araçlar",
+      "description": "Dosya kapsayıcısı ve disk şifreleme aracı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "RARLab.WinRAR",
+      "name": "WinRAR",
+      "category": "Araçlar",
+      "description": "RAR ve ZIP arşiv yönetim aracı"
+    },
+    {
+      "id": "AntibodySoftware.WizTree",
+      "name": "WizTree",
+      "category": "Araçlar",
+      "description": "Disk alanı kullanımını görselleştirme",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "subhra74.XtremeDownloadManager",
+      "name": "Xtreme Download Manager",
+      "category": "Araçlar",
+      "description": "Açık kaynaklı indirme hızlandırıcı ve video indirici"
+    },
+    {
+      "id": "Blizzard.BattleNet",
+      "name": "Battle.net",
+      "category": "Oyun Başlatıcıları",
+      "description": "Blizzard Entertainment oyun başlatıcısı"
+    },
+    {
+      "id": "ElectronicArts.EADesktop",
+      "name": "EA App",
+      "category": "Oyun Başlatıcıları",
+      "description": "Electronic Arts PC oyun istemcisi"
+    },
+    {
+      "id": "EpicGames.EpicGamesLauncher",
+      "name": "Epic Games",
+      "category": "Oyun Başlatıcıları",
+      "description": "Epic Games oyun başlatıcısı ve mağazası"
+    },
+    {
+      "id": "GOG.Galaxy",
+      "name": "GOG Galaxy",
+      "category": "Oyun Başlatıcıları",
+      "description": "DRM'siz oyun kütüphanesi ve başlatıcı"
+    },
+    {
+      "id": "Playnite.Playnite",
+      "name": "Playnite",
+      "category": "Oyun Başlatıcıları",
+      "description": "Tüm oyun kütüphanelerini tek yerde toplayan açık kaynak başlatıcı"
+    },
+    {
+      "id": "Valve.Steam",
+      "name": "Steam",
+      "category": "Oyun Başlatıcıları",
+      "description": "Valve dijital oyun mağazası ve kütüphanesi"
+    },
+    {
+      "id": "Ubisoft.Connect",
+      "name": "Ubisoft Connect",
+      "category": "Oyun Başlatıcıları",
+      "description": "Ubisoft PC oyun platformu ve başlatıcısı"
+    },
+    {
+      "id": "Adobe.Acrobat.Reader.64-bit",
+      "name": "Adobe Acrobat Reader",
+      "category": "Uygulamalar",
+      "description": "64 bit PDF görüntüleme ve açıklama ekleme aracı",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "AIMP.AIMP",
+      "name": "AIMP",
+      "category": "Uygulamalar",
+      "description": "Müzik oynatıcı ve ses kütüphanesi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "AnyDesk.AnyDesk",
+      "name": "AnyDesk",
+      "category": "Uygulamalar",
+      "description": "Uzak masaüstü erişim uygulaması",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Audacity.Audacity",
+      "name": "Audacity",
+      "category": "Uygulamalar",
+      "description": "Ses kayıt ve düzenleme aracı",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "BlenderFoundation.Blender",
+      "name": "Blender",
+      "category": "Uygulamalar",
+      "description": "3B modelleme, animasyon ve render uygulaması",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "ByteDance.CapCut",
+      "name": "CapCut",
+      "category": "Uygulamalar",
+      "description": "Video düzenleme ve içerik hazırlama",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "Discord.Discord",
+      "name": "Discord",
+      "category": "Uygulamalar",
+      "description": "Sesli ve yazılı topluluk iletişim uygulaması",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Docker.DockerDesktop",
+      "name": "Docker Desktop",
+      "category": "Uygulamalar",
+      "description": "Konteyner geliştirme ve yönetim ortamı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Dropbox.Dropbox",
+      "name": "Dropbox",
+      "category": "Uygulamalar",
+      "description": "Bulut dosya eşzamanlama ve paylaşımı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "PeterPawlowski.foobar2000",
+      "name": "foobar2000",
+      "category": "Uygulamalar",
+      "description": "Özelleştirilebilir hafif ses oynatıcı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Foxit.FoxitReader",
+      "name": "Foxit PDF Reader",
+      "category": "Uygulamalar",
+      "description": "PDF görüntüleme ve açıklama ekleme aracı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "GIMP.GIMP.3",
+      "name": "GIMP",
+      "category": "Uygulamalar",
+      "description": "Açık kaynaklı fotoğraf ve görüntü düzenleyici",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Google.GoogleDrive",
+      "name": "Google Drive",
+      "category": "Uygulamalar",
+      "description": "Google Drive dosya eşzamanlama istemcisi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "HandBrake.HandBrake",
+      "name": "HandBrake",
+      "category": "Uygulamalar",
+      "description": "Açık kaynaklı video dönüştürücü",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Inkscape.Inkscape",
+      "name": "Inkscape",
+      "category": "Uygulamalar",
+      "description": "Açık kaynaklı vektörel çizim aracı",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "KDE.Kdenlive",
+      "name": "Kdenlive",
+      "category": "Uygulamalar",
+      "description": "Çok kanallı açık kaynak video düzenleyici",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "XBMCFoundation.Kodi",
+      "name": "Kodi",
+      "category": "Uygulamalar",
+      "description": "Açık kaynaklı medya merkezi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "KDE.Krita",
+      "name": "Krita",
+      "category": "Uygulamalar",
+      "description": "Dijital çizim ve boyama uygulaması",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "TheDocumentFoundation.LibreOffice",
+      "name": "LibreOffice",
+      "category": "Uygulamalar",
+      "description": "Açık kaynaklı ofis paketi"
+    },
+    {
+      "id": "Mega.MEGASync",
+      "name": "MEGA Desktop App",
+      "category": "Uygulamalar",
+      "description": "MEGA bulut depolama eşzamanlama istemcisi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Microsoft.Teams",
+      "name": "Microsoft Teams",
+      "category": "Uygulamalar",
+      "description": "Microsoft toplantı ve ekip iletişim uygulaması",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Mozilla.Thunderbird",
+      "name": "Mozilla Thunderbird",
+      "category": "Uygulamalar",
+      "description": "Açık kaynaklı e-posta ve takvim istemcisi",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "clsid2.mpc-hc",
+      "name": "MPC-HC",
+      "category": "Uygulamalar",
+      "description": "Hafif ve açık kaynaklı medya oynatıcı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "mpv-player.mpv-CI.MSVC",
+      "name": "mpv",
+      "category": "Uygulamalar",
+      "description": "Resmi CI derlemesiyle açık kaynaklı medya oynatıcı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Notion.Notion",
+      "name": "Notion",
+      "category": "Uygulamalar",
+      "description": "Not, belge ve proje çalışma alanı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "OBSProject.OBSStudio",
+      "name": "OBS Studio",
+      "category": "Uygulamalar",
+      "description": "Açık kaynaklı ekran kayıt ve yayın aracı"
+    },
+    {
+      "id": "Obsidian.Obsidian",
+      "name": "Obsidian",
+      "category": "Uygulamalar",
+      "description": "Yerel Markdown dosyalarıyla bağlantılı not tutma",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Microsoft.OneDrive",
+      "name": "OneDrive",
+      "category": "Uygulamalar",
+      "description": "Microsoft bulut dosya eşzamanlama istemcisi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "ONLYOFFICE.DesktopEditors",
+      "name": "ONLYOFFICE",
+      "category": "Uygulamalar",
+      "description": "Masaüstü belge, tablo ve sunum düzenleyici",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "dotPDN.PaintDotNet",
+      "name": "Paint.NET",
+      "category": "Uygulamalar",
+      "description": "Katman destekli görüntü düzenleyici",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "Postman.Postman",
+      "name": "Postman",
+      "category": "Uygulamalar",
+      "description": "API geliştirme ve test istemcisi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Daum.PotPlayer",
+      "name": "PotPlayer",
+      "category": "Uygulamalar",
+      "description": "Video ve ses dosyaları için medya oynatıcı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "qBittorrent.qBittorrent",
+      "name": "qBittorrent",
+      "category": "Uygulamalar",
+      "description": "Açık kaynaklı BitTorrent istemcisi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Meltytech.Shotcut",
+      "name": "Shotcut",
+      "category": "Uygulamalar",
+      "description": "Açık kaynaklı video düzenleyici",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "OpenWhisperSystems.Signal",
+      "name": "Signal",
+      "category": "Uygulamalar",
+      "description": "Uçtan uca şifreli mesajlaşma istemcisi",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "SlackTechnologies.Slack",
+      "name": "Slack",
+      "category": "Uygulamalar",
+      "description": "Kanallar üzerinden ekip mesajlaşması",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "SumatraPDF.SumatraPDF",
+      "name": "SumatraPDF",
+      "category": "Uygulamalar",
+      "description": "Hafif PDF ve e-kitap okuyucu",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "TeamViewer.TeamViewer",
+      "name": "TeamViewer",
+      "category": "Uygulamalar",
+      "description": "Uzaktan erişim ve destek uygulaması",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "Telegram.TelegramDesktop",
+      "name": "Telegram Desktop",
+      "category": "Uygulamalar",
+      "description": "Masaüstü mesajlaşma ve dosya paylaşımı",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "Oracle.VirtualBox",
+      "name": "VirtualBox",
+      "category": "Uygulamalar",
+      "description": "Sanal makine oluşturma ve çalıştırma",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "Microsoft.VisualStudioCode",
+      "name": "Visual Studio Code",
+      "category": "Uygulamalar",
+      "description": "Eklenti destekli kaynak kod düzenleyici",
+      "supportsCustomLocation": false
+    },
+    {
+      "id": "VideoLAN.VLC",
+      "name": "VLC Media Player",
+      "category": "Uygulamalar",
+      "description": "Tüm formatları destekleyen hafif medya oynatıcı"
+    },
+    {
+      "id": "Kingsoft.WPSOffice",
+      "name": "WPS Office",
+      "category": "Uygulamalar",
+      "description": "Belge, tablo ve sunum ofis paketi",
+      "supportsCustomLocation": true
+    },
+    {
+      "id": "Zoom.Zoom",
+      "name": "Zoom Workplace",
+      "category": "Uygulamalar",
+      "description": "Görüntülü toplantı ve ekip iletişimi",
+      "supportsCustomLocation": false
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\warhammer.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AssemblyName>EdictOfObliteration</AssemblyName>
+    <RootNamespace>SistemKontrolMerkezi</RootNamespace>
+    <Product>Edict of Obliteration</Product>
+    <AssemblyTitle>Edict of Obliteration</AssemblyTitle>
+    <Description>Windows Sistem Kontrol, Yazılım Kurulum ve Bakım Merkezi (Cogitator, Retro 98, Yuki &amp; Sade)</Description>
+    <Version>1.0.0</Version>
+    <Company>Edict of Obliteration</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Checks" />
+    <PackageReference Include="System.Management" Version="9.0.0" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Data\updates.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Data\apps.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Data\dns.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Data\store_apps.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <EmbeddedResource Include="Assets\warhammer.ico" LogicalName="SistemKontrolMerkezi.Assets.warhammer.ico" />
+    <EmbeddedResource Include="Assets\Modern.ico" LogicalName="SistemKontrolMerkezi.Assets.Modern.ico" />
+    <EmbeddedResource Include="Assets\YUki.ico" LogicalName="SistemKontrolMerkezi.Assets.YUki.ico" />
+    <EmbeddedResource Include="Assets\old.ico" LogicalName="SistemKontrolMerkezi.Assets.old.ico" />
+    <EmbeddedResource Include="Data\apps.json" LogicalName="SistemKontrolMerkezi.Data.apps.json" />
+    <EmbeddedResource Include="Data\dns.json" LogicalName="SistemKontrolMerkezi.Data.dns.json" />
+    <EmbeddedResource Include="Data\store_apps.json" LogicalName="SistemKontrolMerkezi.Data.store_apps.json" />
+  </ItemGroup>
+
+</Project>

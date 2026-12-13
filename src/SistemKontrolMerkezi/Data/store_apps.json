@@ -1,0 +1,424 @@
+{
+  "apps": [
+    {
+      "id": "XPDP273C0XHQH2",
+      "name": "Adobe Acrobat Reader DC",
+      "description": "PDF görüntüleme, imzalama ve açıklama ekleme aracı"
+    },
+    {
+      "id": "9P94LH3Q1CP5",
+      "name": "Adobe Express",
+      "description": "Hızlı grafik, sosyal medya tasarımı ve içerik oluşturma"
+    },
+    {
+      "id": "9P6RC76MSMMJ",
+      "name": "Amazon Prime Video",
+      "description": "Amazon Prime Video film ve dizi akış uygulaması"
+    },
+    {
+      "id": "9NP83LWLPZ9K",
+      "name": "Apple Aygıtları",
+      "description": "iPhone ve iPad yedekleme, güncelleme ve eşzamanlama (Apple Inc.)"
+    },
+    {
+      "id": "9PFHDD62MXS1",
+      "name": "Apple Music",
+      "description": "Resmi Apple Music masaüstü müzik uygulaması (Apple Inc.)"
+    },
+    {
+      "id": "9NM4T8B9JQZ1",
+      "name": "Apple TV",
+      "description": "Apple TV+ ve film/dizi kütüphanesi uygulaması (Apple Inc.)"
+    },
+    {
+      "id": "XP8JK4HZBVF435",
+      "name": "Auto Dark Mode",
+      "description": "Windows açık/koyu temasını saate göre otomatik değiştirme aracı"
+    },
+    {
+      "id": "9PJSDV0VPK04",
+      "name": "Bitwarden",
+      "description": "Açık kaynaklı parola yöneticisi"
+    },
+    {
+      "id": "9PP3C07GTVRH",
+      "name": "Blender",
+      "description": "3B modelleme, animasyon ve render uygulaması"
+    },
+    {
+      "id": "XP8K17RNMM8MTN",
+      "name": "Canva",
+      "description": "Şablon tabanlı grafik tasarım ve sunum uygulaması"
+    },
+    {
+      "id": "XP9KN75RRB9NHS",
+      "name": "CapCut",
+      "description": "Video kurgu ve içerik hazırlama uygulaması"
+    },
+    {
+      "id": "9PLM9XGG6VKS",
+      "name": "ChatGPT",
+      "description": "OpenAI resmi ChatGPT masaüstü uygulaması"
+    },
+    {
+      "id": "9PGZKJC81Q7J",
+      "name": "Cinebench",
+      "description": "Maxon işlemci ve ekran kartı render performans testi"
+    },
+    {
+      "id": "9P6K58THS811",
+      "name": "Claude",
+      "description": "Anthropic resmi Claude yapay zekâ masaüstü uygulaması"
+    },
+    {
+      "id": "9WZDNCRFJ15T",
+      "name": "Crunchyroll",
+      "description": "Resmi anime izleme ve akış uygulaması"
+    },
+    {
+      "id": "XP8K4RGX25G3GM",
+      "name": "CrystalDiskInfo",
+      "description": "Disk sağlık ve S.M.A.R.T. izleme aracı"
+    },
+    {
+      "id": "XPDNX7G06BLH2G",
+      "name": "DeepL",
+      "description": "Yüksek doğruluklu metin ve belge çeviri uygulaması"
+    },
+    {
+      "id": "9NBLGGH6J7VV",
+      "name": "Deezer Music",
+      "description": "Deezer müzik ve podcast akış uygulaması"
+    },
+    {
+      "id": "9NXQXXLFST89",
+      "name": "Disney+",
+      "description": "Disney+ film ve dizi akış uygulaması"
+    },
+    {
+      "id": "9NBLGGH3ZBJQ",
+      "name": "Ditto Clipboard",
+      "description": "Gelişmiş pano geçmişi ve hızlı yapıştırma yöneticisi"
+    },
+    {
+      "id": "9WZDNCRFHWQT",
+      "name": "Drawboard PDF",
+      "description": "Kalem ve çizim destekli PDF düzenleyici ve not aracı"
+    },
+    {
+      "id": "9NK4T08DHQ80",
+      "name": "Dropbox",
+      "description": "Bulut dosya depolama ve eşzamanlama uygulaması"
+    },
+    {
+      "id": "9NBLGGH516XP",
+      "name": "EarTrumpet",
+      "description": "Uygulama bazlı gelişmiş Windows ses düzeyi denetimi"
+    },
+    {
+      "id": "9WZDNCRFJ3MB",
+      "name": "Evernote",
+      "description": "Not alma, belge arşivleme ve görev yönetimi"
+    },
+    {
+      "id": "9N9KDPHV91JT",
+      "name": "f.lux",
+      "description": "Günün saatine göre ekran renk sıcaklığını ayarlama aracı"
+    },
+    {
+      "id": "9WZDNCRFJ2WL",
+      "name": "Facebook",
+      "description": "Resmi Facebook Windows masaüstü uygulaması"
+    },
+    {
+      "id": "XP8JK4TBQ03LZ4",
+      "name": "FxSound",
+      "description": "Sistem geneli ekolayzır ve ses iyileştirme uygulaması"
+    },
+    {
+      "id": "9PNSJCLXDZ0V",
+      "name": "GIMP",
+      "description": "Açık kaynaklı fotoğraf ve görüntü düzenleyici"
+    },
+    {
+      "id": "9WZDNCRDFNG7",
+      "name": "Hotspot Shield VPN",
+      "description": "Şifreli VPN bağlantı ve gizlilik istemcisi"
+    },
+    {
+      "id": "9PKTQ5699M62",
+      "name": "iCloud",
+      "description": "Apple iCloud Drive, Fotoğraflar ve Parolalar eşzamanlama aracı"
+    },
+    {
+      "id": "9NLVZBZ2WZ28",
+      "name": "iLovePDF",
+      "description": "PDF birleştirme, bölme, sıkıştırma ve düzenleme uygulaması"
+    },
+    {
+      "id": "9PD9BHGLFC7H",
+      "name": "Inkscape",
+      "description": "Açık kaynaklı vektörel grafik tasarım aracı"
+    },
+    {
+      "id": "9NBLGGH5L9XT",
+      "name": "Instagram",
+      "description": "Resmi Instagram Windows uygulaması"
+    },
+    {
+      "id": "9PJZ3BTL5PV6",
+      "name": "IrfanView64",
+      "description": "Hızlı 64 bit görüntü görüntüleyici ve dönüştürücü"
+    },
+    {
+      "id": "9PB2MZ1ZMB1S",
+      "name": "iTunes",
+      "description": "Apple medya oynatıcı ve cihaz yönetim uygulaması"
+    },
+    {
+      "id": "9NBLGGH4T892",
+      "name": "Kodi",
+      "description": "Açık kaynaklı medya merkezi"
+    },
+    {
+      "id": "9WZDNCRFJ4Q7",
+      "name": "LinkedIn",
+      "description": "Resmi LinkedIn iş ağı uygulaması"
+    },
+    {
+      "id": "9NTM2QC6QWS7",
+      "name": "Lively Wallpaper",
+      "description": "Açık kaynaklı hareketli ve etkileşimli duvar kâğıdı aracı"
+    },
+    {
+      "id": "9P1J8S7CCWWT",
+      "name": "Microsoft Clipchamp",
+      "description": "Microsoft video düzenleyici ve içerik oluşturma aracı"
+    },
+    {
+      "id": "XP9CXNGPPJ97XX",
+      "name": "Microsoft Copilot",
+      "description": "Microsoft yapay zekâ asistanı uygulaması"
+    },
+    {
+      "id": "XPFFZHVGQWWLHB",
+      "name": "Microsoft OneNote",
+      "description": "Microsoft dijital not defteri ve cihazlar arası not eşzamanlama"
+    },
+    {
+      "id": "9PM860492SZD",
+      "name": "Microsoft PC Manager",
+      "description": "Microsoft resmi sistem temizlik ve bakım aracı"
+    },
+    {
+      "id": "XP89DCGQ3K6VLD",
+      "name": "Microsoft PowerToys",
+      "description": "Windows için üretkenlik ve özelleştirme araç seti"
+    },
+    {
+      "id": "XP8BT8DW290MPQ",
+      "name": "Microsoft Teams",
+      "description": "Microsoft toplantı ve ekip iletişim uygulaması"
+    },
+    {
+      "id": "9NBLGGH5R558",
+      "name": "Microsoft To Do",
+      "description": "Microsoft görev listesi ve hatırlatıcı uygulaması"
+    },
+    {
+      "id": "9NZVDKPMR9RD",
+      "name": "Mozilla Firefox",
+      "description": "Açık kaynaklı, gizlilik odaklı web tarayıcısı"
+    },
+    {
+      "id": "9MX7TGVGQFCL",
+      "name": "Mozilla Thunderbird",
+      "description": "Açık kaynaklı e-posta ve takvim istemcisi"
+    },
+    {
+      "id": "9P4CLT2RJ1RS",
+      "name": "MusicBee",
+      "description": "Müzik oynatıcı ve kütüphane yönetimi (Steven Mayall)"
+    },
+    {
+      "id": "9N8G7TSCL18R",
+      "name": "NanaZip",
+      "description": "7-Zip tabanlı modern Windows 11 arşiv yöneticisi"
+    },
+    {
+      "id": "9WZDNCRFJ3TJ",
+      "name": "Netflix",
+      "description": "Resmi Netflix film ve dizi akış uygulaması"
+    },
+    {
+      "id": "XPDBVSS44R0L9H",
+      "name": "Notion",
+      "description": "Not, belge ve proje çalışma alanı"
+    },
+    {
+      "id": "XP8CLZL93F5Z4P",
+      "name": "NVIDIA App",
+      "description": "NVIDIA ekran kartı sürücü ve oyun ayarları uygulaması"
+    },
+    {
+      "id": "XPFFH613W8V6LV",
+      "name": "OBS Studio",
+      "description": "Açık kaynaklı ekran kayıt ve canlı yayın aracı"
+    },
+    {
+      "id": "XP8CF6S8G2D5T6",
+      "name": "Opera",
+      "description": "Opera web tarayıcısı"
+    },
+    {
+      "id": "XPDBZ4MPRKNN30",
+      "name": "Opera GX",
+      "description": "Oyuncular için RAM/CPU sınırlayıcılı tarayıcı"
+    },
+    {
+      "id": "9NRX63209R7B",
+      "name": "Outlook for Windows",
+      "description": "Microsoft yeni nesil e-posta ve takvim istemcisi"
+    },
+    {
+      "id": "9P3CP9G025RM",
+      "name": "PDF X",
+      "description": "PDF görüntüleme, düzenleme ve dönüştürme aracı"
+    },
+    {
+      "id": "9PFHDSF91B9R",
+      "name": "Pinterest",
+      "description": "Görsel keşif ve pano oluşturma uygulaması"
+    },
+    {
+      "id": "9P15S8PWMQ8C",
+      "name": "Planet VPN",
+      "description": "VPN bağlantı ve şifreli internet erişim istemcisi"
+    },
+    {
+      "id": "XP9CDQW6ML4NQN",
+      "name": "Plex",
+      "description": "Kişisel medya sunucusu ve akış oynatıcısı"
+    },
+    {
+      "id": "9MZ1SNWT0N5D",
+      "name": "PowerShell",
+      "description": "Microsoft modern komut kabuğu ve otomasyon ortamı"
+    },
+    {
+      "id": "9PNRBTZXMB4Z",
+      "name": "Python 3.13",
+      "description": "Python programlama dili ve çalışma zamanı (Store)"
+    },
+    {
+      "id": "9NV4BS3L1H4S",
+      "name": "QuickLook",
+      "description": "Boşluk tuşuyla anlık dosya önizleme aracı"
+    },
+    {
+      "id": "9PC3H3V7Q9CH",
+      "name": "Rufus",
+      "description": "Önyüklenebilir USB hazırlama aracı"
+    },
+    {
+      "id": "9NBLGGH4Z1SP",
+      "name": "ShareX",
+      "description": "Ekran görüntüsü, kayıt ve paylaşım aracı"
+    },
+    {
+      "id": "9WZDNCRDK3WP",
+      "name": "Slack",
+      "description": "Kanallar üzerinden ekip mesajlaşması"
+    },
+    {
+      "id": "9NBLGGH4Z1JC",
+      "name": "Speedtest by Ookla",
+      "description": "İnternet indirme, yükleme ve gecikme hız testi"
+    },
+    {
+      "id": "9NCBCSZSJRSB",
+      "name": "Spotify",
+      "description": "Müzik ve podcast akış uygulaması (Spotify AB)"
+    },
+    {
+      "id": "9P7KNL5RWT25",
+      "name": "Sysinternals Suite",
+      "description": "Microsoft Sysinternals sistem tanılama ve yönetim araç paketi"
+    },
+    {
+      "id": "9NNCB5BS59PH",
+      "name": "TIDAL",
+      "description": "Yüksek kaliteli kayıpsız müzik akış uygulaması"
+    },
+    {
+      "id": "9NH2GPH4JZS4",
+      "name": "TikTok",
+      "description": "Kısa video paylaşım ve izleme uygulaması"
+    },
+    {
+      "id": "9MWF2DWS5Z9N",
+      "name": "Todoist",
+      "description": "Görev planlayıcı ve yapılacaklar listesi uygulaması"
+    },
+    {
+      "id": "9PF4KZ2VN4W9",
+      "name": "TranslucentTB",
+      "description": "Windows görev çubuğunu saydamlaştırma aracı"
+    },
+    {
+      "id": "9NBLGGH4XXVW",
+      "name": "Trello",
+      "description": "Kanban pano ve ekip proje yönetim uygulaması"
+    },
+    {
+      "id": "9PLJWWSV01LK",
+      "name": "Twinkle Tray",
+      "description": "Harici monitörler için DDC/CI parlaklık kontrol aracı"
+    },
+    {
+      "id": "9PDXGNCFSCZV",
+      "name": "Ubuntu",
+      "description": "Windows Subsystem for Linux (WSL) için resmi Ubuntu dağıtımı"
+    },
+    {
+      "id": "9N97ZCKPD60Q",
+      "name": "Unigram (Telegram)",
+      "description": "Windows için optimize edilmiş yerel Telegram istemcisi"
+    },
+    {
+      "id": "XP9KHM4BK9FZ7Q",
+      "name": "Visual Studio Code",
+      "description": "Eklenti destekli kaynak kod düzenleyici"
+    },
+    {
+      "id": "XPDM1ZW6815MQM",
+      "name": "VLC",
+      "description": "Tüm formatları destekleyen açık kaynaklı medya oynatıcı"
+    },
+    {
+      "id": "9NKSQGP7F2NH",
+      "name": "WhatsApp",
+      "description": "Resmi masaüstü mesajlaşma ve görüntülü arama (WhatsApp Inc.)"
+    },
+    {
+      "id": "9NM8N7DQ3Z5F",
+      "name": "WinDynamicDesktop",
+      "description": "Konuma ve saate göre dinamik duvar kâğıdı uygulaması"
+    },
+    {
+      "id": "9N0DX20HK701",
+      "name": "Windows Terminal",
+      "description": "Microsoft modern çok sekmeli terminal uygulaması"
+    },
+    {
+      "id": "XP8M1ZJCZ99QJW",
+      "name": "WPS Office",
+      "description": "Belge, tablo ve sunum ofis paketi"
+    },
+    {
+      "id": "XP99J3KP4XZ4VV",
+      "name": "Zoom Workplace",
+      "description": "Görüntülü toplantı ve ekip iletişimi"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "presets": [
+    {
+      "id": "cloudflare",
+      "displayName": "Cloudflare",
+      "shortLabel": "Cloudflare\n1.1.1.1",
+      "primaryIpv4": "1.1.1.1",
+      "secondaryIpv4": "1.0.0.1",
+      "primaryIpv6": "2606:4700:4700::1111",
+      "secondaryIpv6": "2606:4700:4700::1001",
+      "isDhcp": false
+    },
+    {
+      "id": "google",
+      "displayName": "Google",
+      "shortLabel": "Google\n8.8.8.8",
+      "primaryIpv4": "8.8.8.8",
+      "secondaryIpv4": "8.8.4.4",
+      "primaryIpv6": "2001:4860:4860::8888",
+      "secondaryIpv6": "2001:4860:4860::8844",
+      "isDhcp": false
+    },
+    {
+      "id": "quad9",
+      "displayName": "Quad9",
+      "shortLabel": "Quad9\n9.9.9.9",
+      "primaryIpv4": "9.9.9.9",
+      "secondaryIpv4": "149.112.112.112",
+      "primaryIpv6": "2620:fe::fe",
+      "secondaryIpv6": "2620:fe::9",
+      "isDhcp": false
+    },
+    {
+      "id": "dhcp",
+      "displayName": "Otomatik (DHCP)",
+      "shortLabel": "Otomatik\nDHCP",
+      "isDhcp": true
+    }
+  ]
+}

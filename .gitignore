@@ -1,0 +1,21 @@
+## .NET / Visual Studio derleme ve geçici çıktıları
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.log
+.env
+.env.*
+*.pfx
+*.key
+*.pdb
+*.zip
+artifacts/
+.packages/
+.dotnet-cli/
+.publish-staging/
