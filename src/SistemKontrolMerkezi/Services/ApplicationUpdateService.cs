@@ -29,9 +29,9 @@ internal sealed class ApplicationUpdateService : IDisposable
     {
         try
         {
-            string path = Path.Combine(AppContext.BaseDirectory, "Data", "updates.json");
-            if (!File.Exists(path)) return false;
-            using var config = JsonDocument.Parse(File.ReadAllText(path));
+            string? raw = TryReadUpdatesConfigJson();
+            if (string.IsNullOrWhiteSpace(raw)) return false;
+            using var config = JsonDocument.Parse(raw);
             string repo = config.RootElement.TryGetProperty("repository", out var repoProp) && repoProp.ValueKind == JsonValueKind.String
                 ? repoProp.GetString() ?? ""
                 : "";
@@ -43,6 +43,25 @@ internal sealed class ApplicationUpdateService : IDisposable
         }
     }
 
+    private static string? TryReadUpdatesConfigJson()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Data", "updates.json");
+        if (File.Exists(path))
+        {
+            return File.ReadAllText(path);
+        }
+
+        using var stream = typeof(ApplicationUpdateService).Assembly
+            .GetManifestResourceStream("SistemKontrolMerkezi.Data.updates.json");
+        if (stream is null)
+        {
+            return null;
+        }
+
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
     private static bool IsValidRepository(string repo) =>
         Regex.IsMatch(repo, @"\A[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+\z")
         && !repo.EndsWith("/..", StringComparison.Ordinal)
@@ -50,9 +69,10 @@ internal sealed class ApplicationUpdateService : IDisposable
 
     public async Task<ApplicationRelease?> CheckAsync(CancellationToken token)
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "Data", "updates.json");
-        if (!File.Exists(path)) throw new InvalidOperationException(L.T("GitHub deposu henüz ayarlanmadı.", "The GitHub repository has not been configured yet."));
-        using var config = JsonDocument.Parse(await File.ReadAllTextAsync(path, token));
+        string? rawConfig = TryReadUpdatesConfigJson();
+        if (string.IsNullOrWhiteSpace(rawConfig))
+            throw new InvalidOperationException(L.T("GitHub deposu henüz ayarlanmadı.", "The GitHub repository has not been configured yet."));
+        using var config = JsonDocument.Parse(rawConfig);
         string repo = config.RootElement.TryGetProperty("repository", out var repoProp) && repoProp.ValueKind == JsonValueKind.String
             ? repoProp.GetString() ?? ""
             : "";

@@ -47,6 +47,7 @@
     <EmbeddedResource Include="Data\apps.json" LogicalName="SistemKontrolMerkezi.Data.apps.json" />
     <EmbeddedResource Include="Data\dns.json" LogicalName="SistemKontrolMerkezi.Data.dns.json" />
     <EmbeddedResource Include="Data\store_apps.json" LogicalName="SistemKontrolMerkezi.Data.store_apps.json" />
+    <EmbeddedResource Include="Data\updates.json" LogicalName="SistemKontrolMerkezi.Data.updates.json" />
   </ItemGroup>
 
 </Project>
