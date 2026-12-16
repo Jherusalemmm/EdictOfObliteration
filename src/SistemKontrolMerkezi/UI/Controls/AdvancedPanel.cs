@@ -80,7 +80,8 @@ public sealed class AdvancedPanel : UserControl
         tabBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         int tweakCount = _service.GetTweaks().Count;
-        int configCount = _service.GetOptionalFeatures().Count + 8 + _service.GetLegacyPanels().Count;
+        int fixCount = GetSystemFixes().Length;
+        int configCount = _service.GetOptionalFeatures().Count + fixCount + _service.GetLegacyPanels().Count;
 
         _tweaksTabBtn = CreateActionButton(L.T($"İnce Ayarlar ({tweakCount})", $"Tweaks ({tweakCount})"), barHeight);
         _tweaksTabBtn.Click += (_, _) => SelectPage(0);
@@ -156,12 +157,15 @@ public sealed class AdvancedPanel : UserControl
             ForeColor = _theme.PhosphorPrimary,
             BackColor = _theme.CrtPanelBack
         };
-        detailBodyScroll.ClientSizeChanged += (_, _) =>
+        void SyncDetailBodyWidth()
         {
             int maxW = Math.Max(120, detailBodyScroll.ClientSize.Width - 6);
             if (_detailBodyLabel.MaximumSize.Width != maxW)
                 _detailBodyLabel.MaximumSize = new Size(maxW, 0);
-        };
+        }
+        detailBodyScroll.ClientSizeChanged += (_, _) => SyncDetailBodyWidth();
+        detailBodyScroll.Layout += (_, _) => SyncDetailBodyWidth();
+        detailBodyScroll.HandleCreated += (_, _) => SyncDetailBodyWidth();
         detailBodyScroll.Controls.Add(_detailBodyLabel);
         detailLayout.RowStyles[0] = new RowStyle(SizeType.Absolute, _theme.BodyBoldFont.Height + 8);
         detailLayout.Controls.Add(_detailTitleLabel, 0, 0);
@@ -210,27 +214,37 @@ public sealed class AdvancedPanel : UserControl
             Margin = Padding.Empty
         };
         page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, barHeight + 6));
+        page.RowStyles.Add(new RowStyle(SizeType.Absolute, (barHeight * 2) + 12));
         page.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        // --- Ön Ayarlar (Presets) + Uygula / Geri Al Çubuğu ---
-        var toolBar = new TableLayoutPanel
+        // --- Ön Ayarlar (Presets) + Uygula / Geri Al Çubuğu (2 satır: dar pencerede taşmayı önler) ---
+        var toolBarHost = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            Height = barHeight,
-            ColumnCount = 9,
-            RowCount = 1,
+            ColumnCount = 1,
+            RowCount = 2,
             BackColor = Color.Transparent,
             Margin = new Padding(0, 0, 0, 5)
         };
-        for (int i = 0; i < 5; i++) toolBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        toolBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        toolBarHost.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        toolBarHost.RowStyles.Add(new RowStyle(SizeType.Absolute, barHeight + 3));
+        toolBarHost.RowStyles.Add(new RowStyle(SizeType.Absolute, barHeight + 3));
 
-        toolBar.Controls.Add(new Label
+        var presetBar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Height = barHeight,
+            ColumnCount = 7,
+            RowCount = 1,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 0, 3)
+        };
+        for (int i = 0; i < 5; i++) presetBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        presetBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        presetBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        presetBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+        presetBar.Controls.Add(new Label
         {
             Text = L.T("Ön Ayarlar:", "Presets:"),
             AutoSize = true,
@@ -239,14 +253,15 @@ public sealed class AdvancedPanel : UserControl
             Font = _theme.BodyBoldFont,
             ForeColor = _theme.BrassBright,
             BackColor = Color.Transparent,
+            UseMnemonic = false,
             Margin = new Padding(0, 0, 5, 0)
         }, 0, 0);
 
         var stdBtn = CreateActionButton(L.T("Standart", "Standard"), barHeight);
         stdBtn.Click += (_, _) => ApplyPreset("Standard");
         AttachHoverDetail(stdBtn, L.T("Standart Ön Ayar (Önerilen)", "Standard Preset (Recommended)"),
-            L.T("WinUtil'in çoğu masaüstü ve dizüstü bilgisayar için önerdiği güvenli 12 temel ince ayarı işaretler (hemen uygulamaz, önce inceleyebilirsiniz).",
-                "Checks WinUtil's 12 recommended safe essential tweaks without applying them immediately."));
+            L.T("WinUtil'in çoğu masaüstü ve dizüstü bilgisayar için önerdiği güvenli 9 temel ince ayarı işaretler (hemen uygulamaz, önce inceleyebilirsiniz).",
+                "Checks WinUtil's 9 recommended safe essential tweaks without applying them immediately."));
 
         var minBtn = CreateActionButton(L.T("Minimal", "Minimal"), barHeight);
         minBtn.Click += (_, _) => ApplyPreset("Minimal");
@@ -264,6 +279,30 @@ public sealed class AdvancedPanel : UserControl
         var clearBtn = CreateActionButton(L.T("Temizle", "Clear"), barHeight);
         clearBtn.Click += (_, _) => ClearTweakSelection();
 
+        var refreshBtn = CreateActionButton(L.T("Yenile", "Refresh"), barHeight);
+        refreshBtn.Margin = Padding.Empty;
+        refreshBtn.Click += (_, _) => RefreshAppliedMarkers();
+
+        presetBar.Controls.Add(stdBtn, 1, 0);
+        presetBar.Controls.Add(minBtn, 2, 0);
+        presetBar.Controls.Add(advBtn, 3, 0);
+        presetBar.Controls.Add(clearBtn, 4, 0);
+        presetBar.Controls.Add(refreshBtn, 6, 0);
+
+        var actionBar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Height = barHeight,
+            ColumnCount = 3,
+            RowCount = 1,
+            BackColor = Color.Transparent,
+            Margin = Padding.Empty
+        };
+        actionBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        actionBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        actionBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        actionBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
         var applyBtn = CreateActionButton(L.T("Seçilenleri Uygula (0)", "Run Tweaks (0)"), barHeight, isPrimary: true);
         applyBtn.IsActiveHighlight = true;
         applyBtn.Enabled = false;
@@ -272,19 +311,15 @@ public sealed class AdvancedPanel : UserControl
         var revertBtn = CreateActionButton(L.T("Varsayılana Döndür (0)", "Undo Tweaks (0)"), barHeight);
         revertBtn.BorderColorOverride = _theme.AmberAlert;
         revertBtn.Enabled = false;
+        revertBtn.Margin = Padding.Empty;
         revertBtn.Click += (_, _) => EnqueueSelectedTweaks(revert: true);
 
-        var refreshBtn = CreateActionButton(L.T("Yenile", "Refresh"), barHeight);
-        refreshBtn.Margin = Padding.Empty;
-        refreshBtn.Click += (_, _) => RefreshAppliedMarkers();
+        actionBar.Controls.Add(applyBtn, 1, 0);
+        actionBar.Controls.Add(revertBtn, 2, 0);
 
-        toolBar.Controls.Add(stdBtn, 1, 0);
-        toolBar.Controls.Add(minBtn, 2, 0);
-        toolBar.Controls.Add(advBtn, 3, 0);
-        toolBar.Controls.Add(clearBtn, 4, 0);
-        toolBar.Controls.Add(applyBtn, 6, 0);
-        toolBar.Controls.Add(revertBtn, 7, 0);
-        toolBar.Controls.Add(refreshBtn, 8, 0);
+        toolBarHost.Controls.Add(presetBar, 0, 0);
+        toolBarHost.Controls.Add(actionBar, 0, 1);
+        var toolBar = toolBarHost;
 
         // --- WinUtil 3 Sütunlu İnce Ayar Izgarası ---
         var cols = new TableLayoutPanel
@@ -360,7 +395,12 @@ public sealed class AdvancedPanel : UserControl
         layout.Controls.Add(new Label
         {
             Text = title,
-            AutoSize = true,
+            AutoSize = false,
+            Dock = DockStyle.Fill,
+            Height = _theme.BodyBoldFont.Height + 6,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            UseMnemonic = false,
             Font = _theme.BodyBoldFont,
             ForeColor = headerColor,
             BackColor = Color.Transparent,
@@ -407,6 +447,10 @@ public sealed class AdvancedPanel : UserControl
             cb.CheckedChanged += (_, _) =>
             {
                 if (_suppressCheckEvents) return;
+                if (cb.Checked)
+                {
+                    EnforceMutualExclusion(item.Id);
+                }
                 ShowTweakDetail(item);
                 UpdateTweakSelectionButtons();
             };
@@ -453,6 +497,8 @@ public sealed class AdvancedPanel : UserControl
         }
 
         scroll.ClientSizeChanged += (_, _) => ConstrainColumnWidth(scroll, stack, colChecks);
+        scroll.Layout += (_, _) => ConstrainColumnWidth(scroll, stack, colChecks);
+        scroll.HandleCreated += (_, _) => ConstrainColumnWidth(scroll, stack, colChecks);
         scroll.Controls.Add(stack);
         layout.Controls.Add(scroll, 0, 1);
         frame.Controls.Add(layout);
@@ -510,41 +556,7 @@ public sealed class AdvancedPanel : UserControl
 
         // --- Sütun 2: Sistem Onarımları (Fixes) ---
         var fixFrame = CreateColumnFrame(L.T("SİSTEM DÜZELTMELERİ (Fixes)", "SYSTEM FIXES"), _theme.AmberAlert, new Padding(3, 0, 3, 0), out var fixStack);
-        var fixes = new (string Id, string NameTr, string NameEn, string DescTr, string DescEn, Func<Action<string>?, CancellationToken, Task<QueueJobOutcome>> Run)[]
-        {
-            ("restore-point", "Sistem Geri Yükleme Noktası Oluştur", "Create System Restore Point",
-                "İnce ayar veya onarım öncesi sistemin o anki yedeğini alır. Sorun çıkarsa Windows'u bu noktaya döndürebilirsiniz.",
-                "Creates a Windows System Restore checkpoint before making changes.",
-                (log, ct) => _service.CreateRestorePointAsync(log, ct)),
-            ("wu-reset", "Windows Update Hizmetlerini Sıfırla", "Reset Windows Update Services",
-                "Takılan Windows güncelleme indirmelerini çözmek için wuauserv, bits ve cryptsvc hizmetlerini güvenli şekilde yeniden başlatır.",
-                "Safely stops and restarts wuauserv, bits, and cryptsvc services to unblock stalled updates.",
-                (log, ct) => _service.ResetWindowsUpdateComponentsAsync(log, ct)),
-            ("net-reset", "Ağ Yığınını Sıfırla (Winsock / IP / DNS)", "Reset Network Stack",
-                "İnternet kopması veya hatalı soket sorunlarında Winsock, TCP/IP ve DNS önbelleğini sıfırlar (yeniden başlatma önerilir).",
-                "Resets Winsock, TCP/IP stack, and DNS cache to fix connectivity issues.",
-                (log, ct) => _service.ResetNetworkStackAsync(log, ct)),
-            ("dism-sfc", "Sistem Bozulma Taraması (DISM + SFC)", "System Corruption Scan (DISM + SFC)",
-                "Bozuk Windows sistem dosyalarını resmi Microsoft DISM /RestoreHealth ve SFC /scannow araçlarıyla onarır.",
-                "Repairs corrupted Windows system files using DISM /RestoreHealth and SFC /scannow.",
-                (log, ct) => _service.RunSystemCorruptionScanAsync(log, ct)),
-            ("winget-refresh", "Winget Kaynaklarını Yenile", "Refresh Winget Sources",
-                "Winget arama veya kurulum hatalarında yerel paket kaynağı önbelleğini günceller.",
-                "Refreshes local Winget package source indexes when searches or installs fail.",
-                (log, ct) => _service.RefreshWingetSourcesAsync(log, ct)),
-            ("ntp-sync", "Saat ve NTP Eşitle (w32tm)", "Synchronize Clock (NTP)",
-                "Windows Saat hizmetini başlatıp bilgisayar saatini internet saat sunucusuyla anında eşitler.",
-                "Starts Windows Time and resynchronizes the system clock with NTP.",
-                (log, ct) => _service.ResyncTimeAsync(log, ct)),
-            ("f8-on", "Klasik F8 Önyükleme Kurtarmayı Aç", "Enable Legacy F8 Boot Recovery",
-                "Açılışta F8 tuşuyla klasik Güvenli Mod kurtarma menüsüne erişimi açar.",
-                "Enables the classic F8 Safe Mode boot menu via bcdedit.",
-                (log, ct) => _service.SetLegacyF8BootMenuAsync(true, log, ct)),
-            ("f8-off", "Standart Önyükleme Menüsüne Dön", "Restore Standard Boot Menu",
-                "Önyükleme menüsü ilkesini Windows varsayılanına (standard) geri döndürür.",
-                "Restores the default Windows standard boot menu policy.",
-                (log, ct) => _service.SetLegacyF8BootMenuAsync(false, log, ct))
-        };
+        var fixes = GetSystemFixes();
 
         int fixRow = 0;
         foreach (var fix in fixes)
@@ -605,7 +617,12 @@ public sealed class AdvancedPanel : UserControl
         layout.Controls.Add(new Label
         {
             Text = title,
-            AutoSize = true,
+            AutoSize = false,
+            Dock = DockStyle.Fill,
+            Height = _theme.BodyBoldFont.Height + 6,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            UseMnemonic = false,
             Font = _theme.BodyBoldFont,
             ForeColor = headerColor,
             BackColor = Color.Transparent,
@@ -630,12 +647,69 @@ public sealed class AdvancedPanel : UserControl
         };
         localStack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         scroll.ClientSizeChanged += (_, _) => ConstrainColumnWidth(scroll, localStack, localStack.Controls.OfType<CheckBox>());
+        scroll.Layout += (_, _) => ConstrainColumnWidth(scroll, localStack, localStack.Controls.OfType<CheckBox>());
+        scroll.HandleCreated += (_, _) => ConstrainColumnWidth(scroll, localStack, localStack.Controls.OfType<CheckBox>());
         stack = localStack;
 
         scroll.Controls.Add(localStack);
         layout.Controls.Add(scroll, 0, 1);
         frame.Controls.Add(layout);
         return frame;
+    }
+
+    private (string Id, string NameTr, string NameEn, string DescTr, string DescEn, Func<Action<string>?, CancellationToken, Task<QueueJobOutcome>> Run)[] GetSystemFixes() =>
+    [
+        ("restore-point", "Sistem Geri Yükleme Noktası Oluştur", "Create System Restore Point",
+            "İnce ayar veya onarım öncesi sistemin o anki yedeğini alır. Sorun çıkarsa Windows'u bu noktaya döndürebilirsiniz.",
+            "Creates a Windows System Restore checkpoint before making changes.",
+            (log, ct) => _service.CreateRestorePointAsync(log, ct)),
+        ("wu-reset", "Windows Update Hizmetlerini Sıfırla", "Reset Windows Update Services",
+            "Takılan Windows güncelleme indirmelerini çözmek için wuauserv, bits ve cryptsvc hizmetlerini güvenli şekilde yeniden başlatır.",
+            "Safely stops and restarts wuauserv, bits, and cryptsvc services to unblock stalled updates.",
+            (log, ct) => _service.ResetWindowsUpdateComponentsAsync(log, ct)),
+        ("winget-refresh", "Winget Kaynaklarını Yenile", "Refresh Winget Sources",
+            "Winget arama veya kurulum hatalarında yerel paket kaynağı önbelleğini günceller.",
+            "Refreshes local Winget package source indexes when searches or installs fail.",
+            (log, ct) => _service.RefreshWingetSourcesAsync(log, ct)),
+        ("ntp-sync", "Saat ve NTP Eşitle (w32tm)", "Synchronize Clock (NTP)",
+            "Windows Saat hizmetini başlatıp bilgisayar saatini internet saat sunucusuyla anında eşitler.",
+            "Starts Windows Time and resynchronizes the system clock with NTP.",
+            (log, ct) => _service.ResyncTimeAsync(log, ct)),
+        ("f8-on", "Klasik F8 Önyükleme Kurtarmayı Aç", "Enable Legacy F8 Boot Recovery",
+            "Açılışta F8 tuşuyla klasik Güvenli Mod kurtarma menüsüne erişimi açar.",
+            "Enables the classic F8 Safe Mode boot menu via bcdedit.",
+            (log, ct) => _service.SetLegacyF8BootMenuAsync(true, log, ct)),
+        ("f8-off", "Standart Önyükleme Menüsüne Dön", "Restore Standard Boot Menu",
+            "Önyükleme menüsü ilkesini Windows varsayılanına (standard) geri döndürür.",
+            "Restores the default Windows standard boot menu policy.",
+            (log, ct) => _service.SetLegacyF8BootMenuAsync(false, log, ct))
+    ];
+
+    private void EnforceMutualExclusion(string selectedId)
+    {
+        string? conflictingId = selectedId switch
+        {
+            "WPFTweaksIPv46" => "WPFTweaksDisableIPv6",
+            "WPFTweaksDisableIPv6" => "WPFTweaksIPv46",
+            "WPFToggleStandbyFix" => "WPFToggleS3Sleep",
+            "WPFToggleS3Sleep" => "WPFToggleStandbyFix",
+            _ => null
+        };
+
+        if (conflictingId is null || !_tweakChecks.TryGetValue(conflictingId, out var other) || !other.Checked)
+        {
+            return;
+        }
+
+        _suppressCheckEvents = true;
+        try
+        {
+            other.Checked = false;
+        }
+        finally
+        {
+            _suppressCheckEvents = false;
+        }
     }
 
     private static void ConstrainColumnWidth(Panel scroll, TableLayoutPanel stack, IEnumerable<CheckBox> checks)

@@ -61,7 +61,7 @@ internal static class Program
         var windowsHealthService = new WindowsHealthService(processRunner, diskService);
         IDiskCleanupService diskCleanupService = new DiskCleanupService(processRunner);
         IDownloadsCleanerService downloadsCleanerService = new DownloadsCleanerService();
-        IAdvancedSystemService advancedSystemService = new AdvancedSystemService(processRunner);
+        IAdvancedSystemService advancedSystemService = new AdvancedSystemService(processRunner, powerService);
 
         Rectangle? restoredBounds = null;
         bool restoredMaximized = false;
@@ -104,7 +104,7 @@ internal static class Program
             var windowsUpdatePanel = new WindowsUpdatePanel(theme, windowsUpdateService, taskQueueService);
             var updatesHub = new UpdatesHubPanel(theme, wingetUpgradesPanel, msStoreUpgradesPanel, windowsUpdatePanel);
 
-            var maintenancePanel = new MaintenancePanel(theme, maintenanceService, windowsHealthService, diskCleanupService, downloadsCleanerService, taskQueueService, windowsUpdateService);
+            var maintenancePanel = new MaintenancePanel(theme, maintenanceService, windowsHealthService, diskCleanupService, downloadsCleanerService, taskQueueService);
             var operationsHub = new OperationsHubPanel(theme, taskQueueService, installHub, updatesHub, maintenancePanel);
             operationsHub.StatusMessageChanged += mainForm.SetStatusMessage;
             mainForm.MountOperationsHubModule(operationsHub);

@@ -28,7 +28,8 @@ public sealed class WingetUpgradesPanel : UserControl
 
     private List<WingetUpgradeItem> _scannedUpgrades = [];
     private readonly HashSet<string> _selectedUpgradeIds = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (string Text, Color Color)> _upgradeStatuses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Text, Color Color, string Detail)> _upgradeStatuses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _completedUpgradeIds = new(StringComparer.OrdinalIgnoreCase);
 
     private bool _isScanning;
 
@@ -121,6 +122,14 @@ public sealed class WingetUpgradesPanel : UserControl
             ForeColor = _theme.PhosphorPrimary,
             Font = _theme.BodyFont,
             BorderStyle = BorderStyle.None
+        };
+        searchFrame.SizeChanged += (_, _) =>
+        {
+            int top = Math.Max(2, (searchFrame.ClientSize.Height - _searchBox.Font.Height) / 2);
+            if (searchFrame.Padding.Top != top)
+            {
+                searchFrame.Padding = new Padding(7, top, 7, 2);
+            }
         };
         _searchBox.TextChanged += (_, _) => RefreshUpgradeListView();
         searchFrame.Controls.Add(_searchBox);
@@ -231,9 +240,18 @@ public sealed class WingetUpgradesPanel : UserControl
 
             _scannedUpgrades = upgrades.ToList();
             _selectedUpgradeIds.Clear();
-            _upgradeStatuses.Clear();
+            _completedUpgradeIds.Clear();
+            // Yalnızca aktif/bekleyen olmayan satırların eski durumlarını temizle
+            var scannedIdSet = _scannedUpgrades.Select(u => u.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var staleKey in _upgradeStatuses.Keys.Where(k =>
+                         !scannedIdSet.Contains(k)
+                         || (_upgradeStatuses[k].Text != L.T("Sırada", "Queued")
+                             && _upgradeStatuses[k].Text != L.T("Güncelleniyor...", "Updating..."))).ToList())
+            {
+                _upgradeStatuses.Remove(staleKey);
+            }
             RefreshUpgradeListView();
-            AvailableCountChanged?.Invoke(_scannedUpgrades.Count);
+            AvailableCountChanged?.Invoke(GetRemainingUpgradeCount());
 
             _infoLabel.ForeColor = upgrades.Count > 0 ? _theme.PhosphorPrimary : _theme.PhosphorSecondary;
             _infoLabel.Text = upgrades.Count > 0
@@ -348,9 +366,17 @@ public sealed class WingetUpgradesPanel : UserControl
             _ => detail
         };
 
-        _upgradeStatuses[packageId] = (shortText, col);
+        _upgradeStatuses[packageId] = (shortText, col, detail);
+        if (status == QueueJobStatus.Completed && _completedUpgradeIds.Add(packageId))
+        {
+            _selectedUpgradeIds.Remove(packageId);
+            AvailableCountChanged?.Invoke(GetRemainingUpgradeCount());
+        }
         RefreshUpgradeListView();
     }
+
+    private int GetRemainingUpgradeCount() =>
+        _scannedUpgrades.Count(u => !_completedUpgradeIds.Contains(u.Id));
 
     private void OnUpgradeRowCheckToggled(WingetUpgradeItem item, bool isChecked)
     {
@@ -372,7 +398,10 @@ public sealed class WingetUpgradesPanel : UserControl
         {
             if (isChecked)
             {
-                _selectedUpgradeIds.Add(item.Id);
+                if (!_completedUpgradeIds.Contains(item.Id))
+                {
+                    _selectedUpgradeIds.Add(item.Id);
+                }
             }
             else
             {
@@ -400,12 +429,12 @@ public sealed class WingetUpgradesPanel : UserControl
     {
         var rows = GetFilteredUpgrades().Select(item =>
         {
-            var (statusText, statusColor) = _upgradeStatuses.TryGetValue(item.Id, out var st)
+            var (statusText, statusColor, detail) = _upgradeStatuses.TryGetValue(item.Id, out var st)
                 ? st
-                : (L.T("Güncelleme Var", "Update Available"), _theme.AmberAlert);
+                : (L.T("Güncelleme Var", "Update Available"), _theme.AmberAlert, string.Empty);
 
             string versionChange = $"{item.CurrentVersion} -> {item.AvailableVersion}";
-            return new UpgradeListRow(item, _selectedUpgradeIds.Contains(item.Id), versionChange, statusText, statusColor);
+            return new UpgradeListRow(item, _selectedUpgradeIds.Contains(item.Id), versionChange, statusText, statusColor, detail);
         }).ToList();
 
         _upgradeList.SetRows(rows);
@@ -433,7 +462,8 @@ public sealed class WingetUpgradesPanel : UserControl
         bool IsChecked,
         string VersionChange,
         string StatusText,
-        Color StatusColor);
+        Color StatusColor,
+        string StatusDetail);
 
     /// <summary>
     /// Özel çizimli kaydırma çubuklu, seçerek Winget güncelleme listesi (g.Save/g.Restore ile sıfır GDI+ sızıntısı).
@@ -455,9 +485,13 @@ public sealed class WingetUpgradesPanel : UserControl
         }
 
         protected override string GetRowToolTip(UpgradeListRow row) =>
-            L.T(
-                $"{row.Item.Name} [{row.Item.Id}]\nSürüm: {row.VersionChange}\nDurum: {row.StatusText}",
-                $"{row.Item.Name} [{row.Item.Id}]\nVersion: {row.VersionChange}\nStatus: {row.StatusText}");
+            string.IsNullOrWhiteSpace(row.StatusDetail)
+                ? L.T(
+                    $"{row.Item.Name} [{row.Item.Id}]\nSürüm: {row.VersionChange}\nDurum: {row.StatusText}",
+                    $"{row.Item.Name} [{row.Item.Id}]\nVersion: {row.VersionChange}\nStatus: {row.StatusText}")
+                : L.T(
+                    $"{row.Item.Name} [{row.Item.Id}]\nSürüm: {row.VersionChange}\nDurum: {row.StatusText}\nAyrıntı: {row.StatusDetail}",
+                    $"{row.Item.Name} [{row.Item.Id}]\nVersion: {row.VersionChange}\nStatus: {row.StatusText}\nDetail: {row.StatusDetail}");
 
         protected override void DrawContent(Graphics g, Rectangle bounds, int contentW)
         {
@@ -468,24 +502,18 @@ public sealed class WingetUpgradesPanel : UserControl
             }
 
             int checkColW = Math.Max(34, _theme.SmallMonoFont.Height * 2 + 8);
-            int statusColW = Math.Max(92, (int)(contentW * 0.14));
-            int verColW = Math.Max(130, (int)(contentW * 0.24));
-            int idColW = Math.Max(120, (int)(contentW * 0.27));
-            int xCheck = 6;
-            int nameColW = Math.Max(80, contentW - checkColW - idColW - verColW - statusColW - 22);
+            var cols = Compute5Columns(
+                contentW,
+                checkColW,
+                Math.Max(120, (int)(contentW * 0.27)),
+                Math.Max(125, (int)(contentW * 0.24)),
+                Math.Max(90, (int)(contentW * 0.14)));
 
-            int xName = xCheck + checkColW;
-            int xId = xName + nameColW + 4;
-            int xVer = xId + idColW + 4;
-            int xStatus = xVer + verColW + 4;
-            statusColW = Math.Max(40, contentW - xStatus - 2);
-
-            var hdrFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            TextRenderer.DrawText(g, L.T("Seç", "Sel"), _theme.SmallMonoFont, new Rectangle(xCheck, 1, checkColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Uygulama", "Application"), _theme.SmallMonoFont, new Rectangle(xName, 1, nameColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Paket ID", "Package ID"), _theme.SmallMonoFont, new Rectangle(xId, 1, idColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Sürüm (Mevcut → Yeni)", "Version (Current → New)"), _theme.SmallMonoFont, new Rectangle(xVer, 1, verColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Durum", "Status"), _theme.SmallMonoFont, new Rectangle(xStatus, 1, statusColW, _headerHeight), _theme.BrassBright, hdrFlags);
+            DrawCellText(g, L.T("Seç", "Sel"), new Rectangle(cols.X0, 1, cols.W0, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Uygulama", "Application"), new Rectangle(cols.X1, 1, cols.W1, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Paket ID", "Package ID"), new Rectangle(cols.X2, 1, cols.W2, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Sürüm (Mevcut → Yeni)", "Version (Current → New)"), new Rectangle(cols.X3, 1, cols.W3, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Durum", "Status"), new Rectangle(cols.X4, 1, cols.W4, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
 
             using (var sep = new Pen(_theme.BrassDark, 1f))
             {
@@ -527,7 +555,7 @@ public sealed class WingetUpgradesPanel : UserControl
                         g,
                         row.IsChecked ? "[✓]" : "[ ]",
                         _theme.SmallMonoFont,
-                        new Rectangle(xCheck, y, checkColW, _rowHeight),
+                        new Rectangle(cols.X0, y, cols.W0, _rowHeight),
                         row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorDim,
                         cellFlags);
 
@@ -535,7 +563,7 @@ public sealed class WingetUpgradesPanel : UserControl
                         g,
                         row.Item.Name,
                         _theme.BodyFont,
-                        new Rectangle(xName, y, nameColW, _rowHeight),
+                        new Rectangle(cols.X1, y, cols.W1, _rowHeight),
                         row.IsChecked || i == _hoveredIndex ? _theme.PhosphorPrimary : _theme.PhosphorSecondary,
                         cellFlags);
 
@@ -543,7 +571,7 @@ public sealed class WingetUpgradesPanel : UserControl
                         g,
                         row.Item.Id,
                         _theme.SmallMonoFont,
-                        new Rectangle(xId, y, idColW, _rowHeight),
+                        new Rectangle(cols.X2, y, cols.W2, _rowHeight),
                         _theme.PhosphorReadableMuted,
                         cellFlags);
 
@@ -551,7 +579,7 @@ public sealed class WingetUpgradesPanel : UserControl
                         g,
                         row.VersionChange,
                         _theme.SmallMonoFont,
-                        new Rectangle(xVer, y, verColW, _rowHeight),
+                        new Rectangle(cols.X3, y, cols.W3, _rowHeight),
                         _theme.BrassBright,
                         cellFlags);
 
@@ -559,7 +587,7 @@ public sealed class WingetUpgradesPanel : UserControl
                         g,
                         row.StatusText,
                         _theme.SmallMonoFont,
-                        new Rectangle(xStatus, y, statusColW, _rowHeight),
+                        new Rectangle(cols.X4, y, cols.W4, _rowHeight),
                         row.StatusColor,
                         cellFlags);
 

@@ -109,7 +109,7 @@ public sealed class CogitatorAppCardGrid : UserControl
 
         _headerHeight = Math.Max(28, _theme.BodyBoldFont.Height + 12);
         _iconSize = Math.Clamp(_theme.BodyFont.Height + 15, 28, 36);
-        _cardHeight = Math.Max(44, Math.Max(_iconSize + 14, _theme.BodyBoldFont.Height + _theme.SmallMonoFont.Height + 10));
+        _cardHeight = Math.Max(48, Math.Max(_iconSize + 14, _theme.BodyBoldFont.Height + _theme.SmallMonoFont.Height + 16));
 
         RebuildColumns();
     }
@@ -190,15 +190,15 @@ public sealed class CogitatorAppCardGrid : UserControl
 
     private (int ColCount, int ColWidth, int TotalContentHeight, bool NeedsScroll) ComputeLayoutMetrics()
     {
+        int rawW = Math.Max(120, Width - 2);
         int colCount = Math.Max(1, _columns.Count);
         int maxRows = _columns.Count > 0 ? _columns.Max(c => c.Items.Count) : 0;
         int totalH = (TopPadY * 2) + (maxRows * _cardHeight) + (Math.Max(0, maxRows - 1) * CardGapY);
         int viewH = Math.Max(1, Height - _headerHeight - 2);
         bool needsScroll = totalH > viewH;
 
-        int rawW = Math.Max(120, Width - 2);
         int usableW = needsScroll ? (rawW - ScrollBarWidth - 1) : rawW;
-        int colW = Math.Max(80, usableW / colCount);
+        int colW = Math.Max(40, usableW / colCount);
 
         return (colCount, colW, totalH, needsScroll);
     }
@@ -768,9 +768,10 @@ public sealed class CogitatorAppCardGrid : UserControl
 
         if (hasSubtitle)
         {
-            int titleH = Math.Max(_theme.BodyBoldFont.Height, (rect.Height - 6) * 55 / 100);
-            var titleRect = new Rectangle(textLeft, rect.Top + 3, titleW, titleH);
-            var subRect = new Rectangle(textLeft, titleRect.Bottom, titleW, Math.Max(10, rect.Bottom - titleRect.Bottom - 2));
+            int titleH = Math.Max(_theme.BodyBoldFont.Height, (rect.Height - 10) * 52 / 100);
+            var titleRect = new Rectangle(textLeft, rect.Top + 4, titleW, titleH);
+            int subTop = titleRect.Bottom + 2;
+            var subRect = new Rectangle(textLeft, subTop, titleW, Math.Max(10, rect.Bottom - subTop - 3));
 
             TextRenderer.DrawText(
                 g,

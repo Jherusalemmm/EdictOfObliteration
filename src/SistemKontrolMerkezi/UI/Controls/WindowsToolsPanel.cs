@@ -14,20 +14,17 @@ public sealed class WindowsToolsPanel : UserControl
     private readonly CogitatorTheme _theme;
     private readonly IMaintenanceService _maintenanceService;
     private readonly ITaskQueueService _taskQueue;
-    private readonly IWindowsUpdateService _windowsUpdateService;
 
     public event Action<string>? StatusMessageChanged;
 
     public WindowsToolsPanel(
         CogitatorTheme theme,
         IMaintenanceService maintenanceService,
-        ITaskQueueService taskQueue,
-        IWindowsUpdateService windowsUpdateService)
+        ITaskQueueService taskQueue)
     {
         _theme = theme;
         _maintenanceService = maintenanceService;
         _taskQueue = taskQueue;
-        _windowsUpdateService = windowsUpdateService;
 
         DoubleBuffered = true;
         BackColor = _theme.CrtScreenBack;
@@ -123,31 +120,6 @@ public sealed class WindowsToolsPanel : UserControl
         };
         grid.CardClicked += LaunchShortcut;
 
-        var windowsSettingsButton = new CogitatorButton(_theme, L.T("Windows Ayarları", "Windows Settings"))
-        {
-            Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            Height = headerHeight - 4, Margin = new Padding(8, 2, 0, 2)
-        };
-        windowsSettingsButton.Click += (_, _) =>
-        {
-            bool opened = _windowsUpdateService.OpenWindowsUpdateSettings();
-            StatusMessageChanged?.Invoke(opened
-                ? L.T("Windows Ayarları açıldı.", "Opened Windows Settings.")
-                : L.T("Windows Ayarları açılamadı.", "Could not open Windows Settings."));
-        };
-        windowsSettingsButton.AccessibleDescription = L.T("Windows Update ayar sayfasını açar.", "Opens the Windows Update settings page.");
-
-        var header = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Color.Transparent,
-            Margin = Padding.Empty
-        };
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        header.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-        header.Controls.Add(headerLabel, 0, 0);
-        header.Controls.Add(windowsSettingsButton, 1, 0);
-
         var content = new TableLayoutPanel
         {
             Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Color.Transparent,
@@ -170,7 +142,7 @@ public sealed class WindowsToolsPanel : UserControl
         content.Controls.Add(grid, 0, 0);
         content.Controls.Add(securityFrame, 1, 0);
 
-        root.Controls.Add(header, 0, 0);
+        root.Controls.Add(headerLabel, 0, 0);
         root.Controls.Add(content, 0, 1);
         Controls.Add(root);
     }
@@ -204,6 +176,8 @@ public sealed class WindowsToolsPanel : UserControl
     {
         private const int Gap = 8;
 
+        private const int ScrollBarWidth = 10;
+
         private readonly CogitatorTheme _theme;
         private readonly ToolCardDescriptor[] _cards;
         private readonly HoverToolTip _toolTip;
@@ -211,8 +185,12 @@ public sealed class WindowsToolsPanel : UserControl
         private int _hoveredIndex = -1;
         private int _pressedIndex = -1;
         private int _lastTooltipIndex = -1;
-        private int Columns => Width >= 900 ? 4 : Width >= 620 ? 3 : 2;
+        private int _scrollY;
+        private int _maxScrollY;
+        private int _totalContentH;
+        private int Columns => ContentWidth >= 820 ? 4 : ContentWidth >= 560 ? 3 : 2;
         private int Rows => (int)Math.Ceiling(_cards.Length / (double)Columns);
+        private int ContentWidth => Math.Max(120, ClientSize.Width - (_maxScrollY > 0 ? ScrollBarWidth + 4 : 0));
 
         public event Action<OfficialWindowsTool>? CardClicked;
 
@@ -235,26 +213,62 @@ public sealed class WindowsToolsPanel : UserControl
             Font = theme.BodyFont;
         }
 
+        private int GetMinimumCardHeight()
+        {
+            int badgeH = Math.Max(20, _theme.SmallMonoFont.Height + 5);
+            int footerH = Math.Max(16, _theme.SmallMonoFont.Height + 2);
+            int minDescH = (_theme.SmallMonoFont.Height * 2) + 8;
+            return (9 * 2) + badgeH + 6 + minDescH + 4 + footerH;
+        }
+
+        private int GetCardHeight()
+        {
+            int rows = Rows;
+            int availH = Math.Max(80, ClientRectangle.Height - (Gap * (rows - 1)));
+            return Math.Max(GetMinimumCardHeight(), availH / rows);
+        }
+
+        private void UpdateScrollRange()
+        {
+            _totalContentH = (Rows * GetCardHeight()) + (Math.Max(0, Rows - 1) * Gap);
+            int viewH = Math.Max(1, ClientSize.Height);
+            _maxScrollY = Math.Max(0, _totalContentH - viewH);
+            _scrollY = Math.Clamp(_scrollY, 0, _maxScrollY);
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            UpdateScrollRange();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (_maxScrollY > 0)
+            {
+                _scrollY = Math.Clamp(_scrollY - Math.Sign(e.Delta) * 32, 0, _maxScrollY);
+                Invalidate();
+            }
+            base.OnMouseWheel(e);
+        }
+
         private Rectangle GetCardRect(int index)
         {
             int columns = Columns;
-            int rows = Rows;
             int col = index % columns;
             int row = index / columns;
 
-            int availW = Math.Max(120, ClientRectangle.Width - (Gap * (columns - 1)));
-            int availH = Math.Max(80, ClientRectangle.Height - (Gap * (rows - 1)));
-
+            int contentW = ContentWidth;
+            int availW = Math.Max(120, contentW - (Gap * (columns - 1)));
             int cardW = availW / columns;
-            int cardH = availH / rows;
+            int cardH = GetCardHeight();
 
             int x = col * (cardW + Gap);
-            int y = row * (cardH + Gap);
+            int y = (row * (cardH + Gap)) - _scrollY;
 
-            // Son sütun/satırda kalan pikselleri hizalı dağıt
-            int w = col == columns - 1 ? Math.Max(cardW, ClientRectangle.Width - x) : cardW;
-            int h = row == rows - 1 ? Math.Max(cardH, ClientRectangle.Height - y) : cardH;
-            return new Rectangle(x, y, Math.Max(1, w), Math.Max(1, h));
+            // Son sütunda kalan pikselleri hizalı dağıt
+            int w = col == columns - 1 ? Math.Max(cardW, contentW - x) : cardW;
+            return new Rectangle(x, y, Math.Max(1, w), Math.Max(1, cardH));
         }
 
         private int HitTest(Point p)
@@ -355,11 +369,17 @@ public sealed class WindowsToolsPanel : UserControl
             int badgeH = Math.Max(20, _theme.SmallMonoFont.Height + 5);
             int badgeW = Math.Max(34, _theme.SmallMonoFont.Height * 2 + 12);
             int footerH = Math.Max(16, _theme.SmallMonoFont.Height + 2);
+            string openLabel = L.T("Aç ↗", "Open ↗");
+            int openW = Math.Max(44, TextRenderer.MeasureText(g, openLabel, _theme.SmallMonoFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + 6);
 
             for (int i = 0; i < _cards.Length; i++)
             {
                 var card = _cards[i];
                 var rect = GetCardRect(i);
+                if (rect.Bottom < 0 || rect.Top > bounds.Height)
+                {
+                    continue;
+                }
                 bool isHovered = i == _hoveredIndex;
                 bool isPressed = i == _pressedIndex;
 
@@ -397,7 +417,7 @@ public sealed class WindowsToolsPanel : UserControl
                     _theme.SmallMonoFont,
                     badgeRect,
                     badgeText,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
 
                 int titleX = badgeRect.Right + 7;
                 int titleW = Math.Max(20, rect.Right - pad - titleX);
@@ -408,12 +428,12 @@ public sealed class WindowsToolsPanel : UserControl
                     _theme.BodyBoldFont,
                     titleRect,
                     isHovered ? _theme.PhosphorPrimary : _theme.PhosphorSecondary,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
 
-                // Alt şerit: Komut adı + sağda Aç ↗ ipucu
-                int footerY = rect.Bottom - pad - footerH + offset;
+                // Alt şerit: Komut adı + sağda Aç ↗ ipucu (badge ile asla çakışmaz)
+                int footerY = Math.Max(badgeRect.Bottom + 6, rect.Bottom - pad - footerH + offset);
                 int sepY = footerY - 4;
-                if (sepY > badgeRect.Bottom + 6)
+                if (sepY > badgeRect.Bottom + 4)
                 {
                     using var sepPen = new Pen(Color.FromArgb(_theme.IsClassicRetro ? 110 : 75, _theme.BrassDark), 1f);
                     g.DrawLine(sepPen, rect.X + pad, sepY, rect.Right - pad, sepY);
@@ -430,26 +450,27 @@ public sealed class WindowsToolsPanel : UserControl
                         _theme.SmallMonoFont,
                         descRect,
                         _theme.PhosphorReadableMuted,
-                        TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                        TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
                 }
 
-                var cmdRect = new Rectangle(rect.X + pad + offset, footerY, Math.Max(20, rect.Width - (pad * 2) - 44), footerH);
+                int cmdW = Math.Max(16, rect.Width - (pad * 2) - openW - 4);
+                var cmdRect = new Rectangle(rect.X + pad + offset, footerY, cmdW, footerH);
                 TextRenderer.DrawText(
                     g,
                     card.CommandName,
                     _theme.SmallMonoFont,
                     cmdRect,
                     _theme.BrassBright,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
 
-                var openRect = new Rectangle(rect.Right - pad - 44 + offset, footerY, 44, footerH);
+                var openRect = new Rectangle(rect.Right - pad - openW + offset, footerY, openW, footerH);
                 TextRenderer.DrawText(
                     g,
-                    L.T("Aç ↗", "Open ↗"),
+                    openLabel,
                     _theme.SmallMonoFont,
                     openRect,
                     isHovered ? _theme.PhosphorPrimary : _theme.PhosphorDim,
-                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
 
                 g.Restore(clipState);
 
@@ -465,6 +486,19 @@ public sealed class WindowsToolsPanel : UserControl
                         rect,
                         isHovered ? _theme.PhosphorPrimary : _theme.BrassDark,
                         isHovered ? _theme.PhosphorPrimary : _theme.BrassBright);
+                }
+            }
+
+            if (_maxScrollY > 0 && _totalContentH > 0)
+            {
+                var track = new Rectangle(bounds.Right - ScrollBarWidth - 2, bounds.Top + 2, ScrollBarWidth, Math.Max(16, bounds.Height - 4));
+                int thumbH = Math.Max(24, (int)(track.Height * (bounds.Height / (double)_totalContentH)));
+                int thumbY = track.Y + (int)((track.Height - thumbH) * (_scrollY / (double)_maxScrollY));
+                using (var trackBrush = new SolidBrush(_theme.CrtPanelBack))
+                using (var thumbBrush = new SolidBrush(_theme.BrassDark))
+                {
+                    g.FillRectangle(trackBrush, track);
+                    g.FillRectangle(thumbBrush, new Rectangle(track.X + 1, thumbY, Math.Max(2, track.Width - 2), thumbH));
                 }
             }
         }

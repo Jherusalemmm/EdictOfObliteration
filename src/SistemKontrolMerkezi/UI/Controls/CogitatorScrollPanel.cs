@@ -64,6 +64,15 @@ internal sealed class CogitatorScrollPanel : Panel
         int width = ClientSize.Width - (MaximumOffset > 0 ? TrackWidth : 0);
         int height = Math.Max(ClientSize.Height, _content.MinimumSize.Height);
         _content.SetBounds(0, -_offset, width, height);
+
+        // SetBounds sonrası alt içerik MinimumSize.Height güncellediyse tek geçişte senkronize et
+        int nextWidth = ClientSize.Width - (MaximumOffset > 0 ? TrackWidth : 0);
+        int nextHeight = Math.Max(ClientSize.Height, _content.MinimumSize.Height);
+        if (nextWidth != width || nextHeight != height)
+        {
+            _offset = Math.Clamp(_offset, 0, MaximumOffset);
+            _content.SetBounds(0, -_offset, nextWidth, nextHeight);
+        }
         Invalidate();
     }
 

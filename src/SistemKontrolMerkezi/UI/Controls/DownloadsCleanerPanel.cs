@@ -463,25 +463,13 @@ public sealed partial class DownloadsCleanerPanel : UserControl
         {
             int checkW = Math.Max(34, _theme.SmallMonoFont.Height * 2 + 8);
             int unit = _theme.SmallMonoFont.Height;
-            int typeW = Math.Max(unit * 7, (int)(contentW * 0.15));
-            int sizeW = Math.Max(unit * 6, (int)(contentW * 0.14));
-            int dateW = Math.Max(unit * 9, (int)(contentW * 0.19));
-            int xCheck = 6;
-            int available = Math.Max(4, contentW - checkW - 22);
-            if (available < typeW + sizeW + dateW + 7 * unit)
-            {
-                typeW = available / 4;
-                sizeW = available / 5;
-                dateW = available / 4;
-            }
-            int nameW = available - typeW - sizeW - dateW;
-
-            int xName = xCheck + checkW;
-            int xType = xName + nameW + 4;
-            int xSize = xType + typeW + 4;
-            int xDate = xSize + sizeW + 4;
-            dateW = Math.Max(50, contentW - xDate - 2);
-            return (xCheck, checkW, xName, nameW, xType, typeW, xSize, sizeW, xDate, dateW);
+            var cols = Compute5Columns(
+                contentW,
+                checkW,
+                Math.Max(unit * 7, (int)(contentW * 0.15)),
+                Math.Max(unit * 6, (int)(contentW * 0.14)),
+                Math.Max(unit * 9, (int)(contentW * 0.19)));
+            return (cols.X0, cols.W0, cols.X1, cols.W1, cols.X2, cols.W2, cols.X3, cols.W3, cols.X4, cols.W4);
         }
 
         private SortColumn? HitTestHeaderSortColumn(Point p)

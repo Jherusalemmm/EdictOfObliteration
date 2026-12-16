@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using SistemKontrolMerkezi.Models;
 using SistemKontrolMerkezi.Services;
 using SistemKontrolMerkezi.UI.Themes;
@@ -16,6 +17,7 @@ public sealed class MsStoreUpgradesPanel : UserControl
     private readonly ITaskQueueService _taskQueue;
 
     private readonly CogitatorButton _scanButton;
+    private readonly CogitatorButton _openStoreButton;
     private readonly Label _infoLabel;
     private readonly CogitatorStoreUpgradeList _upgradeList;
 
@@ -26,7 +28,8 @@ public sealed class MsStoreUpgradesPanel : UserControl
 
     private List<MsStoreAppItem> _upgrades = [];
     private readonly HashSet<string> _selectedIds = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (string Text, Color Color)> _liveStatuses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Text, Color Color, string Detail)> _liveStatuses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _completedIds = new(StringComparer.OrdinalIgnoreCase);
 
     private bool _isScanning;
 
@@ -59,18 +62,19 @@ public sealed class MsStoreUpgradesPanel : UserControl
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));           // Store güncelleme listesi
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, barHeight + 2)); // Alt eylem çubuğu
 
-        // Satır 0: Güncellemeleri Tara + Özet
+        // Satır 0: Güncellemeleri Tara + Özet + Microsoft Store
         var topBar = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             Height = barHeight,
-            ColumnCount = 2,
+            ColumnCount = 3,
             RowCount = 1,
             BackColor = Color.Transparent,
             Margin = new Padding(0, 0, 0, 5)
         };
         topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         topBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         topBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         _scanButton = new CogitatorButton(_theme, L.T("Güncellemeleri Tara", "Check Updates"))
@@ -95,11 +99,33 @@ public sealed class MsStoreUpgradesPanel : UserControl
             ForeColor = _theme.PhosphorReadableMuted,
             BackColor = Color.Transparent,
             AutoEllipsis = true,
+            Margin = new Padding(0, 0, 6, 0)
+        };
+
+        _openStoreButton = new CogitatorButton(_theme, "Microsoft Store")
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Height = barHeight,
+            MinimumSize = new Size(0, barHeight),
             Margin = Padding.Empty
+        };
+        _openStoreButton.Click += (_, _) =>
+        {
+            try
+            {
+                using var _ = Process.Start(new ProcessStartInfo("ms-windows-store://downloadsandupdates") { UseShellExecute = true });
+                StatusMessageChanged?.Invoke(L.T("Microsoft Store İndirmeler & Güncellemeler sayfası açıldı.", "Opened Microsoft Store Downloads & Updates."));
+            }
+            catch
+            {
+                StatusMessageChanged?.Invoke(L.T("Microsoft Store açılamadı.", "Could not open Microsoft Store."));
+            }
         };
 
         topBar.Controls.Add(_scanButton, 0, 0);
         topBar.Controls.Add(_infoLabel, 1, 0);
+        topBar.Controls.Add(_openStoreButton, 2, 0);
 
         // Satır 1: Özel çizimli Store güncelleme listesi
         _upgradeList = new CogitatorStoreUpgradeList(_theme)
@@ -165,7 +191,7 @@ public sealed class MsStoreUpgradesPanel : UserControl
             Enabled = false,
             Margin = Padding.Empty
         };
-        _upgradeAllButton.Click += (_, _) => EnqueueUpgrades(_upgrades);
+        _upgradeAllButton.Click += (_, _) => EnqueueUpgrades(_upgrades.Where(a => !_completedIds.Contains(a.Id)).ToList());
 
         actionRow.Controls.Add(_selectAllButton, 0, 0);
         actionRow.Controls.Add(_clearButton, 1, 0);
@@ -201,14 +227,22 @@ public sealed class MsStoreUpgradesPanel : UserControl
 
             _upgrades = upgrades.ToList();
             _selectedIds.Clear();
-            _liveStatuses.Clear();
+            _completedIds.Clear();
+            var idSet = _upgrades.Select(u => u.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var staleKey in _liveStatuses.Keys.Where(k =>
+                         !idSet.Contains(k)
+                         || (_liveStatuses[k].Text != L.T("Sırada", "Queued")
+                             && _liveStatuses[k].Text != L.T("Güncelleniyor...", "Updating..."))).ToList())
+            {
+                _liveStatuses.Remove(staleKey);
+            }
             RefreshListView();
-            AvailableCountChanged?.Invoke(_upgrades.Count);
+            AvailableCountChanged?.Invoke(GetRemainingCount());
 
             _infoLabel.ForeColor = upgrades.Count > 0 ? _theme.PhosphorPrimary : _theme.PhosphorSecondary;
             _infoLabel.Text = upgrades.Count > 0
                 ? L.T($"{upgrades.Count} güncellenebilir Microsoft Store uygulaması bulundu.", $"Found {upgrades.Count} updatable Microsoft Store app(s).")
-                : L.T("Tüm Microsoft Store uygulamaları güncel.", "All Microsoft Store apps are up to date.");
+                : L.T("Winget Store taramasında güncelleme bulunamadı (ayrıca 'Microsoft Store' düğmesinden kontrol edebilirsiniz).", "No Store updates reported via Winget (you can also check via the 'Microsoft Store' button).");
             _taskQueue.PublishLog(L.T($"[MS Store] Tarama tamamlandı: {upgrades.Count} güncelleme mevcut.", $"[MS Store] Scan complete: {upgrades.Count} update(s) available."));
             StatusMessageChanged?.Invoke(L.T($"MS Store güncelleme taraması: {upgrades.Count} güncelleme.", $"MS Store update scan: {upgrades.Count} update(s)."));
         }
@@ -310,9 +344,16 @@ public sealed class MsStoreUpgradesPanel : UserControl
             _ => detail
         };
 
-        _liveStatuses[appId] = (shortText, col);
+        _liveStatuses[appId] = (shortText, col, detail);
+        if (status == QueueJobStatus.Completed && _completedIds.Add(appId))
+        {
+            _selectedIds.Remove(appId);
+            AvailableCountChanged?.Invoke(GetRemainingCount());
+        }
         RefreshListView();
     }
+
+    private int GetRemainingCount() => _upgrades.Count(a => !_completedIds.Contains(a.Id));
 
     private void OnRowCheckToggled(MsStoreAppItem app, bool isChecked)
     {
@@ -335,7 +376,10 @@ public sealed class MsStoreUpgradesPanel : UserControl
         {
             foreach (var item in _upgrades)
             {
-                _selectedIds.Add(item.Id);
+                if (!_completedIds.Contains(item.Id))
+                {
+                    _selectedIds.Add(item.Id);
+                }
             }
         }
 
@@ -346,15 +390,15 @@ public sealed class MsStoreUpgradesPanel : UserControl
     {
         var rows = _upgrades.Select(item =>
         {
-            var (statusText, statusCol) = _liveStatuses.TryGetValue(item.Id, out var st)
+            var (statusText, statusCol, detail) = _liveStatuses.TryGetValue(item.Id, out var st)
                 ? st
-                : (L.T("Güncelleme Var", "Update Available"), _theme.AmberAlert);
+                : (L.T("Güncelleme Var", "Update Available"), _theme.AmberAlert, string.Empty);
 
             string versionInfo = !string.IsNullOrWhiteSpace(item.AvailableVersion)
                 ? $"{item.CurrentVersion} -> {item.AvailableVersion}"
                 : item.CurrentVersion;
 
-            return new StoreUpgradeRow(item, _selectedIds.Contains(item.Id), versionInfo, statusText, statusCol);
+            return new StoreUpgradeRow(item, _selectedIds.Contains(item.Id), versionInfo, statusText, statusCol, detail);
         }).ToList();
 
         _upgradeList.SetRows(rows);
@@ -366,14 +410,14 @@ public sealed class MsStoreUpgradesPanel : UserControl
         int count = _selectedIds.Count;
         _enqueueSelectedButton.ButtonText = L.T($"Seçilenleri Güncelle ({count})", $"Update Selected ({count})");
         _enqueueSelectedButton.Enabled = count > 0;
-        _upgradeAllButton.Enabled = !_isScanning && _upgrades.Count > 0;
+        _upgradeAllButton.Enabled = !_isScanning && GetRemainingCount() > 0;
     }
 
     private void SetScanning(bool scanning)
     {
         _isScanning = scanning;
         _scanButton.Enabled = !scanning;
-        _upgradeAllButton.Enabled = !scanning && _upgrades.Count > 0;
+        _upgradeAllButton.Enabled = !scanning && GetRemainingCount() > 0;
     }
 
     private sealed record StoreUpgradeRow(
@@ -381,7 +425,8 @@ public sealed class MsStoreUpgradesPanel : UserControl
         bool IsChecked,
         string VersionInfo,
         string StatusText,
-        Color StatusColor);
+        Color StatusColor,
+        string StatusDetail);
 
     private sealed class CogitatorStoreUpgradeList : CogitatorRowList<StoreUpgradeRow>
     {
@@ -400,7 +445,9 @@ public sealed class MsStoreUpgradesPanel : UserControl
         }
 
         protected override string GetRowToolTip(StoreUpgradeRow row) =>
-            $"{row.App.Name} [{row.App.Id}]\n{row.VersionInfo} • {row.StatusText}";
+            string.IsNullOrWhiteSpace(row.StatusDetail)
+                ? $"{row.App.Name} [{row.App.Id}]\n{row.VersionInfo} • {row.StatusText}"
+                : $"{row.App.Name} [{row.App.Id}]\n{row.VersionInfo} • {row.StatusText}\n{row.StatusDetail}";
 
         protected override void DrawContent(Graphics g, Rectangle bounds, int contentW)
         {
@@ -411,23 +458,18 @@ public sealed class MsStoreUpgradesPanel : UserControl
             }
 
             int checkW = Math.Max(34, _theme.SmallMonoFont.Height * 2 + 8);
-            int statusW = Math.Max(104, (int)(contentW * 0.17));
-            int idW = Math.Max(118, (int)(contentW * 0.21));
-            int verW = Math.Clamp(contentW / 5, 86, 156);
-            int nameW = Math.Max(60, contentW - checkW - statusW - idW - verW - 14);
+            var cols = Compute5Columns(
+                contentW,
+                checkW,
+                Math.Max(118, (int)(contentW * 0.21)),
+                Math.Clamp(contentW / 5, 86, 156),
+                Math.Max(104, (int)(contentW * 0.17)));
 
-            int x0 = 6;
-            int x1 = x0 + checkW;
-            int x2 = x1 + nameW;
-            int x3 = x2 + idW;
-            int x4 = x3 + verW;
-            statusW = Math.Max(40, contentW - x4 - 2);
-
-            DrawCellText(g, L.T("Seç", "Sel"), new Rectangle(x0, 1, checkW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("Uygulama", "Application"), new Rectangle(x1, 1, nameW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, "Store ID", new Rectangle(x2, 1, idW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("Sürüm", "Version"), new Rectangle(x3, 1, verW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("Durum", "Status"), new Rectangle(x4, 1, statusW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Seç", "Sel"), new Rectangle(cols.X0, 1, cols.W0, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Uygulama", "Application"), new Rectangle(cols.X1, 1, cols.W1, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, "Store ID", new Rectangle(cols.X2, 1, cols.W2, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Sürüm", "Version"), new Rectangle(cols.X3, 1, cols.W3, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Durum", "Status"), new Rectangle(cols.X4, 1, cols.W4, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
 
             using (var sep = new Pen(_theme.BrassDark, 1f))
             {
@@ -472,11 +514,11 @@ public sealed class MsStoreUpgradesPanel : UserControl
                         g.DrawLine(linePen, 1, rowRect.Bottom - 1, contentW, rowRect.Bottom - 1);
                     }
 
-                    DrawCellText(g, row.IsChecked ? "[✓]" : "[ ]", new Rectangle(x0, y, checkW, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorDim, _theme.SmallMonoFont);
-                    DrawCellText(g, row.App.Name, new Rectangle(x1, y, nameW - 4, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorSecondary, _theme.BodyBoldFont);
-                    DrawCellText(g, row.App.Id, new Rectangle(x2, y, idW - 4, _rowHeight), _theme.PhosphorReadableMuted, _theme.SmallMonoFont);
-                    DrawCellText(g, row.VersionInfo, new Rectangle(x3, y, verW - 4, _rowHeight), _theme.BrassBright, _theme.SmallMonoFont);
-                    DrawCellText(g, row.StatusText, new Rectangle(x4, y, statusW - 4, _rowHeight), row.StatusColor, _theme.SmallMonoFont);
+                    DrawCellText(g, row.IsChecked ? "[✓]" : "[ ]", new Rectangle(cols.X0, y, cols.W0, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorDim, _theme.SmallMonoFont);
+                    DrawCellText(g, row.App.Name, new Rectangle(cols.X1, y, cols.W1, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorSecondary, _theme.BodyBoldFont);
+                    DrawCellText(g, row.App.Id, new Rectangle(cols.X2, y, cols.W2, _rowHeight), _theme.PhosphorReadableMuted, _theme.SmallMonoFont);
+                    DrawCellText(g, row.VersionInfo, new Rectangle(cols.X3, y, cols.W3, _rowHeight), _theme.BrassBright, _theme.SmallMonoFont);
+                    DrawCellText(g, row.StatusText, new Rectangle(cols.X4, y, cols.W4, _rowHeight), row.StatusColor, _theme.SmallMonoFont);
                 }
             }
         }

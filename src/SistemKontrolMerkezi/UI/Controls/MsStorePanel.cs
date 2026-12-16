@@ -113,6 +113,14 @@ public sealed class MsStorePanel : UserControl
             Font = _theme.BodyFont,
             BorderStyle = BorderStyle.None
         };
+        searchFrame.SizeChanged += (_, _) =>
+        {
+            int top = Math.Max(2, (searchFrame.ClientSize.Height - _searchBox.Font.Height) / 2);
+            if (searchFrame.Padding.Top != top)
+            {
+                searchFrame.Padding = new Padding(7, top, 7, 2);
+            }
+        };
         _searchBox.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -129,7 +137,7 @@ public sealed class MsStorePanel : UserControl
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Height = barHeight,
-            MinimumSize = new Size(58, barHeight),
+            MinimumSize = new Size(0, barHeight),
             Margin = new Padding(0, 0, 4, 0)
         };
         _searchButton.Click += async (_, _) => await SearchStoreAsync();
@@ -564,23 +572,18 @@ public sealed class MsStorePanel : UserControl
             }
 
             int checkW = Math.Max(34, _theme.SmallMonoFont.Height * 2 + 8);
-            int statusW = Math.Max(104, (int)(contentW * 0.17));
-            int idW = Math.Max(118, (int)(contentW * 0.21));
-            int verW = Math.Clamp(contentW / 5, 86, 156);
-            int nameW = Math.Max(60, contentW - checkW - statusW - idW - verW - 14);
+            var cols = Compute5Columns(
+                contentW,
+                checkW,
+                Math.Max(118, (int)(contentW * 0.21)),
+                Math.Clamp(contentW / 5, 86, 156),
+                Math.Max(104, (int)(contentW * 0.17)));
 
-            int x0 = 6;
-            int x1 = x0 + checkW;
-            int x2 = x1 + nameW;
-            int x3 = x2 + idW;
-            int x4 = x3 + verW;
-            statusW = Math.Max(40, contentW - x4 - 2);
-
-            DrawCellText(g, L.T("Seç", "Sel"), new Rectangle(x0, 1, checkW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("Uygulama", "Application"), new Rectangle(x1, 1, nameW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, "Store ID", new Rectangle(x2, 1, idW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("Sürüm", "Version"), new Rectangle(x3, 1, verW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("Durum", "Status"), new Rectangle(x4, 1, statusW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Seç", "Sel"), new Rectangle(cols.X0, 1, cols.W0, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Uygulama", "Application"), new Rectangle(cols.X1, 1, cols.W1, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, "Store ID", new Rectangle(cols.X2, 1, cols.W2, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Sürüm", "Version"), new Rectangle(cols.X3, 1, cols.W3, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Durum", "Status"), new Rectangle(cols.X4, 1, cols.W4, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
 
             using (var sep = new Pen(_theme.BrassDark, 1f))
             {
@@ -625,11 +628,11 @@ public sealed class MsStorePanel : UserControl
                         g.DrawLine(linePen, 1, rowRect.Bottom - 1, contentW, rowRect.Bottom - 1);
                     }
 
-                    DrawCellText(g, row.IsChecked ? "[✓]" : "[ ]", new Rectangle(x0, y, checkW, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorDim, _theme.SmallMonoFont);
-                    DrawCellText(g, row.App.Name, new Rectangle(x1, y, nameW - 4, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorSecondary, _theme.BodyBoldFont);
-                    DrawCellText(g, row.App.Id, new Rectangle(x2, y, idW - 4, _rowHeight), _theme.PhosphorReadableMuted, _theme.SmallMonoFont);
-                    DrawCellText(g, row.VersionInfo, new Rectangle(x3, y, verW - 4, _rowHeight), _theme.BrassBright, _theme.SmallMonoFont);
-                    DrawCellText(g, row.StatusText, new Rectangle(x4, y, statusW - 4, _rowHeight), row.StatusColor, _theme.SmallMonoFont);
+                    DrawCellText(g, row.IsChecked ? "[✓]" : "[ ]", new Rectangle(cols.X0, y, cols.W0, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorDim, _theme.SmallMonoFont);
+                    DrawCellText(g, row.App.Name, new Rectangle(cols.X1, y, cols.W1, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorSecondary, _theme.BodyBoldFont);
+                    DrawCellText(g, row.App.Id, new Rectangle(cols.X2, y, cols.W2, _rowHeight), _theme.PhosphorReadableMuted, _theme.SmallMonoFont);
+                    DrawCellText(g, row.VersionInfo, new Rectangle(cols.X3, y, cols.W3, _rowHeight), _theme.BrassBright, _theme.SmallMonoFont);
+                    DrawCellText(g, row.StatusText, new Rectangle(cols.X4, y, cols.W4, _rowHeight), row.StatusColor, _theme.SmallMonoFont);
                 }
             }
         }
@@ -683,7 +686,7 @@ public sealed class MsStorePanel : UserControl
 
             _headerHeight = Math.Max(26, theme.BodyBoldFont.Height + 10);
             _iconSize = Math.Clamp(theme.BodyFont.Height + 21, 34, 42);
-            _cardHeight = Math.Max(58, Math.Max(_iconSize + 22, theme.BodyBoldFont.Height + theme.SmallMonoFont.Height + 18));
+            _cardHeight = Math.Max(60, Math.Max(_iconSize + 22, theme.BodyBoldFont.Height + theme.SmallMonoFont.Height + 22));
         }
 
         public void SetRows(IReadOnlyList<StoreListRow> rows)
@@ -1028,16 +1031,17 @@ public sealed class MsStorePanel : UserControl
             int iconX = rect.Left + 9;
             int iconY = rect.Top + ((rect.Height - _iconSize) / 2);
             Bitmap iconBmp = _iconRenderer.GetIcon(row.App.Id, row.App.Name, _iconSize, activeGlow);
-            g.DrawImageUnscaled(iconBmp, iconX, iconY);
+            g.DrawImage(iconBmp, iconX, iconY, _iconSize, _iconSize);
 
             int badgeW = Math.Max(24, TextRenderer.MeasureText("[✓]", _theme.SmallMonoFont).Width + 4);
             int textLeft = iconX + _iconSize + 9;
             int textRight = rect.Right - 6;
             int titleW = Math.Max(20, textRight - textLeft - badgeW - 2);
 
-            int midY = rect.Top + (rect.Height / 2) + 1;
-            var titleRect = new Rectangle(textLeft, rect.Top + 6, titleW, midY - rect.Top - 5);
-            var subRect = new Rectangle(textLeft, midY, titleW, rect.Bottom - midY - 6);
+            int titleH = Math.Max(_theme.BodyBoldFont.Height, (rect.Height - 14) / 2);
+            var titleRect = new Rectangle(textLeft, rect.Top + 6, titleW, titleH);
+            int subTop = titleRect.Bottom + 2;
+            var subRect = new Rectangle(textLeft, subTop, titleW, Math.Max(10, rect.Bottom - subTop - 6));
             var badgeRect = new Rectangle(textRight - badgeW, rect.Top + 2, badgeW, rect.Height - 4);
 
             TextRenderer.DrawText(

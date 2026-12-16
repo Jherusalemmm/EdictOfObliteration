@@ -70,7 +70,7 @@ public sealed partial class DownloadsCleanerPanel
 
         var frame = new CogitatorCrtPanel(theme, enableVignette: false, borderColor: theme.PhosphorSecondary)
         {
-            BackColor = theme.InputSurface, Padding = new Padding(6, (bar - Font.Height) / 2, 6, 1)
+            BackColor = theme.InputSurface, Padding = new Padding(6, Math.Max(1, (bar - Font.Height) / 2), 6, 1)
         };
         _searchBox = new TextBox
         {
@@ -78,6 +78,11 @@ public sealed partial class DownloadsCleanerPanel
             Font = Font, BorderStyle = BorderStyle.None,
             PlaceholderText = L.T("Ad veya uzantı ara", "Find name or extension"),
             AccessibleName = L.T("Dosya ara", "Search files")
+        };
+        frame.SizeChanged += (_, _) =>
+        {
+            int vPad = Math.Max(1, (frame.ClientSize.Height - _searchBox.PreferredHeight) / 2);
+            frame.Padding = new Padding(6, vPad, 6, 1);
         };
         _searchBox.TextChanged += (_, _) => RefreshListView();
         frame.Controls.Add(_searchBox);
@@ -129,7 +134,7 @@ public sealed partial class DownloadsCleanerPanel
         _infoLabel = new Label
         {
             AutoSize = false, Height = theme.SmallMonoFont.Height * 2 + 6, Dock = DockStyle.Fill,
-            Font = theme.SmallMonoFont, UseMnemonic = false,
+            Font = theme.SmallMonoFont, UseMnemonic = false, AutoEllipsis = true,
             ForeColor = theme.PhosphorSecondary, Margin = new Padding(2, 0, 2, gap), Visible = false
         };
         root.Controls.Add(_infoLabel, 0, 4);
@@ -174,7 +179,7 @@ public sealed partial class DownloadsCleanerPanel
         Label Metric(Color color) => new()
         {
             TextAlign = ContentAlignment.MiddleCenter, Font = theme.SmallMonoFont,
-            BackColor = theme.CrtPanelBack, ForeColor = color, UseMnemonic = false
+            BackColor = theme.CrtPanelBack, ForeColor = color, UseMnemonic = false, AutoEllipsis = true
         };
 
         TableLayoutPanel Strip(int flexible, params Control[] items)
@@ -190,9 +195,14 @@ public sealed partial class DownloadsCleanerPanel
                 var item = items[i];
                 item.Dock = DockStyle.Fill;
                 item.Margin = new Padding(i == 0 ? 0 : gap, 0, 0, 0);
+                if (flexible >= 0 && i != flexible && (item is CogitatorButton || item is Label))
+                {
+                    item.AutoSize = true;
+                    item.MinimumSize = new Size(0, bar);
+                }
                 strip.ColumnStyles.Add(flexible < 0 || i == flexible
                     ? new ColumnStyle(SizeType.Percent, 1)
-                    : new ColumnStyle(SizeType.Absolute, item.GetPreferredSize(Size.Empty).Width + item.Margin.Horizontal));
+                    : new ColumnStyle(SizeType.AutoSize));
                 strip.Controls.Add(item, i, 0);
             }
             return strip;

@@ -69,6 +69,117 @@ static class UiChecks
     static void SelectPage(Control panel, string method, int page) =>
         panel.GetType().GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(panel, [page]);
 
+    static void AuditLayout(Control root, string context, List<string> issues)
+    {
+        if (!root.Visible || root.Width <= 0 || root.Height <= 0) return;
+
+        bool isScrollContainer = root.GetType().Name == "CogitatorScrollPanel"
+            || (root is ScrollableControl sc && sc.AutoScroll);
+
+        var children = new List<Control>();
+        foreach (Control child in root.Controls)
+        {
+            if (!child.Visible || child.Width <= 0 || child.Height <= 0) continue;
+            if (child is VScrollBar or HScrollBar) continue;
+            children.Add(child);
+        }
+
+        // 1) Aynı ebeveyn içindeki görünür kardeş kontrollerin çakışma ve taşma kontrolü
+        if (root.GetType().Name != "CogitatorScrollPanel")
+        {
+            for (int i = 0; i < children.Count; i++)
+            {
+                var a = children[i];
+                if (!isScrollContainer)
+                {
+                    if (a.Left < -2 || a.Top < -2
+                        || a.Right > root.ClientSize.Width + 2
+                        || a.Bottom > root.ClientSize.Height + 2)
+                    {
+                        issues.Add($"{context}: Child '{a.Name}|{a.GetType().Name}' ({a.Bounds}) overflows parent '{root.Name}|{root.GetType().Name}' ClientSize={root.ClientSize}");
+                    }
+                }
+                else if (root is ScrollableControl sctl && !sctl.HorizontalScroll.Enabled && a.Right > root.ClientSize.Width + 2)
+                {
+                    issues.Add($"{context}: Child '{a.Name}|{a.GetType().Name}' ({a.Bounds}) overflows horizontal ClientSize={root.ClientSize.Width} in '{root.Name}|{root.GetType().Name}'");
+                }
+
+                for (int j = i + 1; j < children.Count; j++)
+                {
+                    var b = children[j];
+                    var inter = Rectangle.Intersect(a.Bounds, b.Bounds);
+                    if (inter.Width > 2 && inter.Height > 2)
+                    {
+                        issues.Add($"{context}: Sibling overlap {inter} between '{a.GetType().Name}({a.Text})' {a.Bounds} and '{b.GetType().Name}({b.Text})' {b.Bounds} in '{root.GetType().Name}'");
+                    }
+                }
+            }
+        }
+
+        // 2) Etiket ve düğme metin kırpma / yükseklik kontrolü
+        if (root is Label lbl && !string.IsNullOrWhiteSpace(lbl.Text) && lbl.ClientSize.Height < lbl.Font.Height - 2)
+        {
+            issues.Add($"{context}: Clipped Label '{lbl.Text}' ClientSize={lbl.ClientSize} FontH={lbl.Font.Height}");
+        }
+        else if (root is CogitatorButton btn && !string.IsNullOrWhiteSpace(btn.ButtonText))
+        {
+            if (btn.ClientSize.Height < btn.Font.Height + 2 || btn.ClientSize.Width < 18)
+            {
+                issues.Add($"{context}: Crushed CogitatorButton '{btn.ButtonText}' ClientSize={btn.ClientSize} FontH={btn.Font.Height}");
+            }
+            else if (btn.AutoSize)
+            {
+                int prefW = btn.GetPreferredSize(Size.Empty).Width;
+                if (btn.Width < prefW - 2)
+                {
+                    issues.Add($"{context}: Clipped AutoSize CogitatorButton '{btn.ButtonText}' Width={btn.Width} < PrefWidth={prefW}");
+                }
+            }
+        }
+
+        foreach (var child in children)
+        {
+            AuditLayout(child, context, issues);
+        }
+    }
+
+    static void AuditAdvancedPanel(CogitatorTheme theme, IAdvancedSystemService advService, ITaskQueueService queue, string prefix, List<string> issues)
+    {
+        using var host = new Form
+        {
+            AutoScaleMode = AutoScaleMode.None,
+            ClientSize = new Size(1060, 680),
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(SystemInformation.VirtualScreen.Left - 1200, 0),
+            ShowInTaskbar = false,
+            Opacity = 0.01,
+            BackColor = theme.CrtScreenBack,
+            Font = theme.BodyFont
+        };
+        using var advPanel = new AdvancedPanel(theme, advService, queue) { Dock = DockStyle.Fill };
+        host.Controls.Add(advPanel);
+        Exception? err = null;
+        host.Shown += async (_, _) =>
+        {
+            try
+            {
+                await Task.Delay(80);
+                for (int page = 0; page < 2; page++)
+                {
+                    SelectPage(advPanel, "SelectPage", page);
+                    host.PerformLayout();
+                    Application.DoEvents();
+                    await Task.Delay(40);
+                    AuditLayout(advPanel, $"{prefix} AdvPage={page} 1060x680", issues);
+                }
+            }
+            catch (Exception ex) { err = ex; }
+            finally { host.Close(); }
+        };
+        Application.Run(host);
+        if (err is not null) throw new Exception("AdvancedPanel audit failed", err);
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
@@ -95,6 +206,8 @@ static class UiChecks
         using var process = Process.GetCurrentProcess();
         Rectangle? restoredBounds = null;
         bool restoredMaximized = false;
+        var layoutIssues = new List<string>();
+        IAdvancedSystemService advService = new AdvancedSystemService(processRunner, powerService);
         for (int cycle = 0; cycle < 3; cycle++)
             foreach (var activePreset in Enum.GetValues<ThemePreset>())
                 foreach (var language in Enum.GetValues<AppLanguage>())
@@ -138,7 +251,7 @@ static class UiChecks
                         var windowsUpdatePanel = new WindowsUpdatePanel(theme, windowsUpdateService, taskQueueService);
                         var updatesHub = new UpdatesHubPanel(theme, wingetUpgradesPanel, msStoreUpgradesPanel, windowsUpdatePanel);
 
-                        var maintenancePanel = new MaintenancePanel(theme, maintenanceService, windowsHealthService, diskCleanupService, downloadsCleanerService, taskQueueService, windowsUpdateService);
+                        var maintenancePanel = new MaintenancePanel(theme, maintenanceService, windowsHealthService, diskCleanupService, downloadsCleanerService, taskQueueService);
                         var operationsHub = new OperationsHubPanel(theme, taskQueueService, installHub, updatesHub, maintenancePanel);
                         operationsHub.StatusMessageChanged += mainForm.SetStatusMessage;
                         mainForm.MountOperationsHubModule(operationsHub);
@@ -163,24 +276,55 @@ static class UiChecks
                                 for (int j = 0; j < pages[i].Length; j++)
                                 {
                                     SelectPage(i == 0 ? installHub : i == 1 ? updatesHub : maintenancePanel, "SelectSubTab", j);
+                                    mainForm.PerformLayout();
+                                    Application.DoEvents();
                                     await Task.Delay(45);
                                     if (!pages[i][j].Visible || pages[i].Count(page => page.Visible) != 1)
                                         throw new Exception($"Page visibility {i}/{j}");
+                                    if (cycle == 0)
+                                    {
+                                        AuditLayout(mainForm, $"{activePreset}/{language} default tab={i}/{j}", layoutIssues);
+                                    }
                                 }
                                 await Task.Delay(60);
                             }
                             mainForm.Size = mainForm.MinimumSize;
+                            mainForm.PerformLayout();
+                            Application.DoEvents();
                             await Task.Delay(50);
+                            if (cycle == 0)
+                            {
+                                for (int i = 0; i < 3; i++)
+                                {
+                                    SelectPage(operationsHub, "SelectTab", i);
+                                    for (int j = 0; j < pages[i].Length; j++)
+                                    {
+                                        SelectPage(i == 0 ? installHub : i == 1 ? updatesHub : maintenancePanel, "SelectSubTab", j);
+                                        mainForm.PerformLayout();
+                                        Application.DoEvents();
+                                        AuditLayout(mainForm, $"{activePreset}/{language} min({mainForm.Size.Width}x{mainForm.Size.Height}) tab={i}/{j}", layoutIssues);
+                                    }
+                                }
+                            }
                             restoredBounds = new Rectangle(Point.Empty, mainForm.Size);
                             mainForm.Close();
                         };
                         Application.Run(mainForm);
+                        if (cycle == 0)
+                        {
+                            AuditAdvancedPanel(theme, advService, taskQueueService, $"{activePreset}/{language}", layoutIssues);
+                        }
                     }
                     GC.Collect();
                     GC.WaitForPendingFinalizers();
                     process.Refresh();
                     Console.WriteLine($"tabs={watch.ElapsedMilliseconds}ms GDI={GetGuiResources(process.Handle, 0)} USER={GetGuiResources(process.Handle, 1)} handles={process.HandleCount} managed={GC.GetTotalMemory(true) / 1024}KiB");
                 }
+        if (layoutIssues.Count > 0)
+        {
+            throw new Exception($"LayoutAudit detected {layoutIssues.Count} issue(s):\n" + string.Join("\n", layoutIssues.Take(30)));
+        }
+        Console.WriteLine("OK  LayoutAudit: 0 overlap/overflow/clip issues across 4 themes x 2 languages x default & min sizes");
         var specs = systemInfoService.GetSystemSpecsAsync().Result;
         var m = performanceMonitorService.ReadSample();
         Console.WriteLine($"RAM detected={specs.TotalRamBytes > 0} telemetry={m.IsAvailable} CPU={m.CpuPercent.HasValue} RAM={m.RamPercent.HasValue} GPU={m.GpuPercent.HasValue} Temp={m.GpuTempC.HasValue} SSD={m.MainSsdPercent.HasValue} network={m.NetworkBytesPerSec.HasValue} clock={m.CpuClockGhz.HasValue} uptime={m.SystemUptime.TotalSeconds > 0}");

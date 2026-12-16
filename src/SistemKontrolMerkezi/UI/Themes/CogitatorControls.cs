@@ -321,6 +321,7 @@ public sealed class CogitatorTitleBar : UserControl
         _langToggleBtn = new CogitatorButton(theme, theme.LanguageToggleButtonText)
         {
             Width = langBtnWidth,
+            MinimumSize = new Size(langBtnWidth, 0),
             Dock = DockStyle.Fill,
             BorderColorOverride = theme.IsClassicRetro ? null : theme.BrassBright,
             HoverFillOverride = theme.IsClassicRetro ? theme.ButtonHoverFill : theme.BrassBright,
@@ -336,6 +337,7 @@ public sealed class CogitatorTitleBar : UserControl
             AccessibleName = theme.ThemeMenuButtonText,
             AccessibleRole = AccessibleRole.ButtonDropDown,
             Width = themeBtnWidth,
+            MinimumSize = new Size(themeBtnWidth, 0),
             Dock = DockStyle.Fill,
             BorderColorOverride = theme.IsClassicRetro ? null : theme.BrassBright,
             HoverFillOverride = theme.IsClassicRetro ? theme.ButtonHoverFill : theme.BrassBright,
@@ -378,9 +380,11 @@ public sealed class CogitatorTitleBar : UserControl
         if (theme.IsYuki)
         {
             string kickButtonText = "YUKİİ";
+            int kickW = Math.Max(90, TextRenderer.MeasureText(kickButtonText, theme.BodyBoldFont).Width + 22);
             _kickChannelBtn = new CogitatorButton(theme, kickButtonText)
             {
-                Width = Math.Max(112, TextRenderer.MeasureText(kickButtonText, theme.BodyBoldFont).Width + 22),
+                Width = kickW,
+                MinimumSize = new Size(kickW, 0),
                 Dock = DockStyle.Fill,
                 IsActiveHighlight = true,
                 BorderColorOverride = theme.BrassDark,
@@ -401,6 +405,7 @@ public sealed class CogitatorTitleBar : UserControl
         _minimizeBtn = new CogitatorButton(theme, "_")
         {
             Width = winBtnWidth,
+            MinimumSize = new Size(winBtnWidth, 0),
             Dock = DockStyle.Fill,
             BorderColorOverride = theme.IsClassicRetro ? null : theme.BrassBright,
             HoverFillOverride = theme.IsClassicRetro ? theme.ButtonHoverFill : theme.BrassBright,
@@ -418,6 +423,7 @@ public sealed class CogitatorTitleBar : UserControl
         _maximizeBtn = new CogitatorButton(theme, "□")
         {
             Width = winBtnWidth,
+            MinimumSize = new Size(winBtnWidth, 0),
             Dock = DockStyle.Fill,
             BorderColorOverride = theme.IsClassicRetro ? null : theme.BrassBright,
             HoverFillOverride = theme.IsClassicRetro ? theme.ButtonHoverFill : theme.BrassBright,
@@ -429,6 +435,7 @@ public sealed class CogitatorTitleBar : UserControl
         _closeBtn = new CogitatorButton(theme, "X")
         {
             Width = winBtnWidth,
+            MinimumSize = new Size(winBtnWidth, 0),
             Dock = DockStyle.Fill,
             BorderColorOverride = theme.IsClassicRetro ? null : theme.CrimsonAlert,
             HoverFillOverride = theme.CrimsonAlert,
@@ -733,11 +740,11 @@ public sealed class CogitatorButton : UserControl
             }
 
             int totalH = (lines.Length * measureFont.Height) + ((lines.Length - 1) * 2) + 12;
-            return new Size(maxWidth + 20, Math.Max(28, totalH));
+            return new Size(Math.Max(MinimumSize.Width, maxWidth + 20), Math.Max(MinimumSize.Height, Math.Max(28, totalH)));
         }
 
         Size single = TextRenderer.MeasureText(content, measureFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
-        return new Size(single.Width + 20, Math.Max(26, single.Height + 10));
+        return new Size(Math.Max(MinimumSize.Width, single.Width + 20), Math.Max(MinimumSize.Height, Math.Max(26, single.Height + 10)));
     }
 
     protected override void OnMouseEnter(EventArgs e)
@@ -915,6 +922,10 @@ public sealed class CogitatorButton : UserControl
         }
 
         var textBounds = Rectangle.Inflate(rect, -5, -3);
+        if (isActive && !isInverted && (_theme.IsClassicRetro || !isPrimary))
+        {
+            textBounds = new Rectangle(textBounds.X + 4, textBounds.Y, Math.Max(4, textBounds.Width - 4), textBounds.Height);
+        }
         if (_isPressed && Enabled)
         {
             textBounds.Offset(1, 1);
@@ -940,25 +951,35 @@ public sealed class CogitatorButton : UserControl
             | TextFormatFlags.VerticalCenter
             | TextFormatFlags.SingleLine
             | TextFormatFlags.EndEllipsis
-            | TextFormatFlags.NoPrefix;
+            | TextFormatFlags.NoPrefix
+            | TextFormatFlags.PreserveGraphicsClipping;
 
-        if (!rawText.Contains('\n'))
+        var state = g.Save();
+        g.SetClip(bounds);
+        try
         {
-            TextRenderer.DrawText(g, rawText, font, bounds, color, lineFlags);
-            return;
+            if (!rawText.Contains('\n'))
+            {
+                TextRenderer.DrawText(g, rawText, font, bounds, color, lineFlags);
+                return;
+            }
+
+            string[] lines = rawText.Replace("\r\n", "\n").Split('\n');
+            int lineH = font.Height;
+            const int gap = 2;
+            int blockH = (lines.Length * lineH) + ((lines.Length - 1) * gap);
+            int y = bounds.Top + Math.Max(0, (bounds.Height - blockH) / 2);
+
+            foreach (string line in lines)
+            {
+                var lineRect = new Rectangle(bounds.Left, y, bounds.Width, lineH + 2);
+                TextRenderer.DrawText(g, line, font, lineRect, color, lineFlags);
+                y += lineH + gap;
+            }
         }
-
-        string[] lines = rawText.Replace("\r\n", "\n").Split('\n');
-        int lineH = font.Height;
-        const int gap = 2;
-        int blockH = (lines.Length * lineH) + ((lines.Length - 1) * gap);
-        int y = bounds.Top + Math.Max(0, (bounds.Height - blockH) / 2);
-
-        foreach (string line in lines)
+        finally
         {
-            var lineRect = new Rectangle(bounds.Left, y, bounds.Width, lineH + 2);
-            TextRenderer.DrawText(g, line, font, lineRect, color, lineFlags);
-            y += lineH + gap;
+            g.Restore(state);
         }
     }
 
@@ -1079,14 +1100,17 @@ public sealed class CogitatorProgressBar : UserControl
             g.FillRectangle(bg, rect);
         }
 
-        int bracketW = Math.Max(8, _theme.BodyBoldFont.Height / 2 + 2);
+        Font bracketFont = rect.Height >= _theme.BodyBoldFont.Height + 2
+            ? _theme.BodyBoldFont
+            : _theme.SmallMonoFont;
+        int bracketW = Math.Max(7, bracketFont.Height / 2 + 2);
         var leftBracketRect = new Rectangle(0, 0, bracketW, rect.Height);
         var rightBracketRect = new Rectangle(rect.Width - bracketW, 0, bracketW, rect.Height);
 
         TextRenderer.DrawText(
             g,
             "[",
-            _theme.BodyBoldFont,
+            bracketFont,
             leftBracketRect,
             _theme.BrassBright,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
@@ -1094,7 +1118,7 @@ public sealed class CogitatorProgressBar : UserControl
         TextRenderer.DrawText(
             g,
             "]",
-            _theme.BodyBoldFont,
+            bracketFont,
             rightBracketRect,
             _theme.BrassBright,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
@@ -1231,6 +1255,14 @@ public sealed class CogitatorSpinBox : UserControl
             _suppressTextEvent = true;
             _input.Text = _value.ToString();
             _suppressTextEvent = false;
+        };
+        inputFrame.SizeChanged += (_, _) =>
+        {
+            int top = Math.Max(2, (inputFrame.ClientSize.Height - _input.Font.Height) / 2);
+            if (inputFrame.Padding.Top != top)
+            {
+                inputFrame.Padding = new Padding(3, top, 3, 2);
+            }
         };
         inputFrame.Controls.Add(_input);
 

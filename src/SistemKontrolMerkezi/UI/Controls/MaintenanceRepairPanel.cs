@@ -150,7 +150,7 @@ public sealed partial class MaintenanceRepairPanel : UserControl
             borderColor: accentHighlight ? _theme.BrassBright : _theme.BrassDark)
         {
             Dock = DockStyle.Fill,
-            Height = headerH + cmdH + _theme.SmallMonoFont.Height * 4 + 14,
+            Height = headerH + cmdH + _theme.SmallMonoFont.Height * 4 + 22,
             BackColor = _theme.CrtPanelBack,
             Padding = new Padding(10, 7, 10, 7),
             Margin = new Padding(0, 0, 3, 6)
@@ -245,8 +245,9 @@ public sealed partial class MaintenanceRepairPanel : UserControl
         var badge = new Label
         {
             Text = L.T("Hazır", "Ready"),
-            AutoSize = false,
-            Height = badgeH,
+            AutoSize = true,
+            MinimumSize = new Size(0, badgeH),
+            MaximumSize = new Size(180, 0),
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleRight,
             AutoEllipsis = true,

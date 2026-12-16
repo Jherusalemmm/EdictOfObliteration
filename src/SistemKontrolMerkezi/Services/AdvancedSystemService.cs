@@ -13,10 +13,12 @@ public sealed partial class AdvancedSystemService : IAdvancedSystemService
 {
     private const string UltimatePerformanceGuid = "e9a42b02-d5df-448d-aa00-03f14749eb61";
     private readonly IProcessRunner _processRunner;
+    private readonly IPowerService? _powerService;
 
-    public AdvancedSystemService(IProcessRunner processRunner)
+    public AdvancedSystemService(IProcessRunner processRunner, IPowerService? powerService = null)
     {
         _processRunner = processRunner;
+        _powerService = powerService;
     }
 
     public IReadOnlyList<AdvancedTweakItem> GetTweaks() => Tweaks;
@@ -196,26 +198,6 @@ public sealed partial class AdvancedSystemService : IAdvancedSystemService
                     ? new QueueJobOutcome(true, L.T("Geri yükleme noktası zaten korunur.", "Restore point stays intact."))
                     : await CreateRestorePointAsync(onOutputLine, cancellationToken).ConfigureAwait(false);
 
-            case "hibernation":
-                var hRes = await _processRunner.RunAsync(
-                    SystemTools.PowerCfg, ["/h", revert ? "on" : "off"], onOutputLine, onOutputLine, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
-                return new QueueJobOutcome(hRes.IsSuccess, hRes.IsSuccess
-                    ? L.T(revert ? "Hazırda Bekletme yeniden açıldı." : "Hazırda Bekletme kapatıldı.", revert ? "Hibernation re-enabled." : "Hibernation disabled.")
-                    : L.T($"powercfg hatası (kod {hRes.ExitCode}).", $"powercfg error (code {hRes.ExitCode})."));
-
-            case "disk-cleanup":
-                if (revert) return new QueueJobOutcome(true, L.T("Temizlik işlemi geri alınmaz.", "Cleanup needs no undo."));
-                var cRes = await _processRunner.RunAsync(
-                    SystemTools.CleanMgr, ["/verylowdisk"], onOutputLine, onOutputLine, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
-                return new QueueJobOutcome(cRes.IsSuccess, L.T("Disk Temizleme tamamlandı.", "Disk Cleanup completed."));
-
-            case "delete-temp":
-                if (revert) return new QueueJobOutcome(true, L.T("Geçici dosya temizliği geri alınmaz.", "Temp cleanup needs no undo."));
-                int deleted = CleanTempDirectorySafe(Path.GetTempPath())
-                    + CleanTempDirectorySafe(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"));
-                onOutputLine?.Invoke(L.T($"[Temp] {deleted} geçici dosya temizlendi.", $"[Temp] Removed {deleted} temporary file(s)."));
-                return new QueueJobOutcome(true, L.T($"{deleted} geçici dosya temizlendi.", $"Removed {deleted} temporary file(s)."));
-
             case "reserved-storage":
                 var rsRes = await _processRunner.RunAsync(
                     SystemTools.Dism, ["/Online", "/Set-ReservedStorageState", revert ? "/State:Enabled" : "/State:Disabled"],
@@ -233,48 +215,6 @@ public sealed partial class AdvancedSystemService : IAdvancedSystemService
             default:
                 return new QueueJobOutcome(true, string.Empty);
         }
-    }
-
-    private static int CleanTempDirectorySafe(string dirPath)
-    {
-        int removed = 0;
-        if (string.IsNullOrWhiteSpace(dirPath) || !Directory.Exists(dirPath))
-        {
-            return 0;
-        }
-
-        try
-        {
-            var rootInfo = new DirectoryInfo(dirPath);
-            if ((rootInfo.Attributes & FileAttributes.ReparsePoint) != 0)
-            {
-                return 0;
-            }
-
-            foreach (var file in rootInfo.EnumerateFiles())
-            {
-                try
-                {
-                    if ((file.Attributes & (FileAttributes.ReparsePoint | FileAttributes.ReadOnly | FileAttributes.System)) != 0)
-                    {
-                        continue;
-                    }
-
-                    file.Delete();
-                    removed++;
-                }
-                catch
-                {
-                    // Kilitli veya kullanımda olan geçici dosyalar güvenle atlanır.
-                }
-            }
-        }
-        catch
-        {
-            // Erişim hatası durumunda sessizce geçilir.
-        }
-
-        return removed;
     }
 
     public IReadOnlyList<WindowsFeatureItem> GetOptionalFeatures() => OptionalFeatures;
@@ -361,6 +301,27 @@ public sealed partial class AdvancedSystemService : IAdvancedSystemService
         Action<string>? onOutputLine = null,
         CancellationToken cancellationToken = default)
     {
+        onOutputLine?.Invoke(L.T("[Güç] Mevcut güç planları denetleniyor...", "[Power] Checking existing power plans..."));
+        var listRes = await _processRunner.RunAsync(SystemTools.PowerCfg, ["/list"], null, null, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
+        if (listRes.IsSuccess)
+        {
+            var existingPlans = PowerService.ParsePowerPlans(listRes.StandardOutput);
+            var existing = existingPlans.FirstOrDefault(p =>
+                p.Guid.Equals(Guid.Parse(UltimatePerformanceGuid))
+                || p.Name.Contains("Ultimate Performance", StringComparison.OrdinalIgnoreCase)
+                || p.Name.Contains("Nihai Performans", StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                if (!existing.IsActive)
+                {
+                    await _processRunner.RunAsync(SystemTools.PowerCfg, ["/setactive", existing.Guid.ToString("D")], onOutputLine, onOutputLine, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
+                }
+
+                _powerService?.NotifyPowerPlansChanged();
+                return new QueueJobOutcome(true, L.T("Nihai Performans planı zaten mevcut; etkinleştirildi.", "Ultimate Performance plan already exists; activated."));
+            }
+        }
+
         onOutputLine?.Invoke(L.T("[Güç] Nihai Performans güç planı ekleniyor...", "[Power] Adding Ultimate Performance power plan..."));
         var res = await _processRunner.RunAsync(
             SystemTools.PowerCfg,
@@ -370,9 +331,18 @@ public sealed partial class AdvancedSystemService : IAdvancedSystemService
             SystemTools.OemEncoding,
             cancellationToken).ConfigureAwait(false);
 
-        return res.IsSuccess
-            ? new QueueJobOutcome(true, L.T("Nihai Performans güç planı eklendi. Sol paneldeki Güç Planları bölümünden seçebilirsiniz.", "Ultimate Performance plan added. Select it from Power Plans on the left."))
-            : new QueueJobOutcome(false, L.T($"Güç planı eklenemedi (kod {res.ExitCode}).", $"Could not add power plan (code {res.ExitCode})."));
+        if (res.IsSuccess)
+        {
+            var guidMatch = System.Text.RegularExpressions.Regex.Match(res.StandardOutput, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
+            if (guidMatch.Success)
+            {
+                await _processRunner.RunAsync(SystemTools.PowerCfg, ["/setactive", guidMatch.Value], onOutputLine, onOutputLine, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
+            }
+            _powerService?.NotifyPowerPlansChanged();
+            return new QueueJobOutcome(true, L.T("Nihai Performans güç planı eklendi ve etkinleştirildi.", "Ultimate Performance plan added and activated."));
+        }
+
+        return new QueueJobOutcome(false, L.T($"Güç planı eklenemedi (kod {res.ExitCode}).", $"Could not add power plan (code {res.ExitCode})."));
     }
 
     public async Task<QueueJobOutcome> RemoveUltimatePerformancePlanAsync(
@@ -397,6 +367,7 @@ public sealed partial class AdvancedSystemService : IAdvancedSystemService
             }
         }
 
+        _powerService?.NotifyPowerPlansChanged();
         return new QueueJobOutcome(true, removed > 0
             ? L.T($"{removed} Nihai Performans planı kaldırıldı.", $"Removed {removed} Ultimate Performance plan(s).")
             : L.T("Sistemde kaldırılacak Nihai Performans planı bulunamadı.", "No Ultimate Performance plan found to remove."));
@@ -440,34 +411,6 @@ public sealed partial class AdvancedSystemService : IAdvancedSystemService
         return allStarted
             ? new QueueJobOutcome(true, L.T("Windows Update hizmetleri sıfırlandı ve yeniden başlatıldı.", "Windows Update services reset and restarted."))
             : new QueueJobOutcome(false, L.T("Bazı Windows Update hizmetleri yeniden başlatılamadı; günlüğü kontrol edin.", "Some Windows Update services could not be restarted; check logs."));
-    }
-
-    public async Task<QueueJobOutcome> ResetNetworkStackAsync(
-        Action<string>? onOutputLine = null,
-        CancellationToken cancellationToken = default)
-    {
-        onOutputLine?.Invoke(L.T("[Ağ] Winsock, IP yığını ve DNS önbelleği sıfırlanıyor...", "[Network] Resetting Winsock, IP stack, and DNS cache..."));
-        var r1 = await _processRunner.RunAsync(SystemTools.Netsh, ["winsock", "reset"], onOutputLine, onOutputLine, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
-        var r2 = await _processRunner.RunAsync(SystemTools.Netsh, ["int", "ip", "reset"], onOutputLine, onOutputLine, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
-        var r3 = await _processRunner.RunAsync(SystemTools.IpConfig, ["/flushdns"], onOutputLine, onOutputLine, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
-        bool ok = r1.IsSuccess && r2.IsSuccess && r3.IsSuccess;
-        return new QueueJobOutcome(ok, ok
-            ? L.T("Ağ yığını sıfırlandı (tam etki için yeniden başlatma önerilir).", "Network stack reset (restart recommended).")
-            : L.T("Ağ sıfırlama sırasında bazı adımlar hata verdi; günlüğü kontrol edin.", "Some network reset steps failed; check logs."), RebootRequired: ok);
-    }
-
-    public async Task<QueueJobOutcome> RunSystemCorruptionScanAsync(
-        Action<string>? onOutputLine = null,
-        CancellationToken cancellationToken = default)
-    {
-        onOutputLine?.Invoke(L.T("[Onarım] DISM /RestoreHealth başlatılıyor...", "[Repair] Running DISM /RestoreHealth..."));
-        var d1 = await _processRunner.RunAsync(SystemTools.Dism, ["/Online", "/Cleanup-Image", "/RestoreHealth"], onOutputLine, onOutputLine, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
-        onOutputLine?.Invoke(L.T("[Onarım] SFC /scannow başlatılıyor...", "[Repair] Running SFC /scannow..."));
-        var d2 = await _processRunner.RunAsync(SystemTools.Sfc, ["/scannow"], onOutputLine, onOutputLine, SystemTools.OemEncoding, cancellationToken).ConfigureAwait(false);
-        bool ok = d1.IsSuccess && d2.IsSuccess;
-        return new QueueJobOutcome(ok, ok
-            ? L.T("DISM ve SFC sistem dosyası onarımı tamamlandı.", "DISM and SFC system integrity repair completed.")
-            : L.T("DISM/SFC taraması uyarı veya hata ile bitti; canlı günlüğü kontrol edin.", "DISM/SFC finished with warnings or errors; check the live log."));
     }
 
     public async Task<QueueJobOutcome> RefreshWingetSourcesAsync(

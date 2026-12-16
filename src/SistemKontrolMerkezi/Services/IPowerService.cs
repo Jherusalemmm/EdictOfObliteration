@@ -7,10 +7,13 @@ namespace SistemKontrolMerkezi.Services;
 /// </summary>
 public interface IPowerService
 {
+    event Action? PowerPlansChanged;
+
     DateTimeOffset? ScheduledShutdownAt { get; }
 
     Task<CommandResult> ScheduleShutdownAsync(int delaySeconds, CancellationToken cancellationToken = default);
     Task<CommandResult> CancelShutdownAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PowerPlanInfo>> GetPowerPlansAsync(CancellationToken cancellationToken = default);
     Task<CommandResult> SetActivePowerPlanAsync(Guid planGuid, CancellationToken cancellationToken = default);
+    void NotifyPowerPlansChanged();
 }

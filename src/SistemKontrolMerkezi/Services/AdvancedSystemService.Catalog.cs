@@ -9,10 +9,10 @@ public sealed partial class AdvancedSystemService
     {
         ["Standard"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            "WPFTweaksRestorePoint", "WPFTweaksActivity", "WPFTweaksConsumerFeatures",
+            "WPFTweaksActivity", "WPFTweaksConsumerFeatures",
             "WPFTweaksDisableExplorerAutoDiscovery", "WPFTweaksWPBT", "WPFTweaksLocation",
             "WPFTweaksServices", "WPFTweaksTelemetry", "WPFTweaksDeliveryOptimization",
-            "WPFTweaksDiskCleanup", "WPFTweaksDeleteTempFiles", "WPFTweaksEndTaskOnTaskbar"
+            "WPFTweaksEndTaskOnTaskbar"
         },
         ["Minimal"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -20,27 +20,17 @@ public sealed partial class AdvancedSystemService
         },
         ["Advanced"] = new(StringComparer.OrdinalIgnoreCase)
         {
-            "WPFTweaksRestorePoint", "WPFTweaksActivity", "WPFTweaksConsumerFeatures",
+            "WPFTweaksActivity", "WPFTweaksConsumerFeatures",
             "WPFTweaksDisableExplorerAutoDiscovery", "WPFTweaksWPBT", "WPFTweaksLocation",
             "WPFTweaksServices", "WPFTweaksTelemetry", "WPFTweaksDeliveryOptimization",
-            "WPFTweaksDeleteTempFiles", "WPFTweaksEndTaskOnTaskbar", "WPFTweaksDisableStoreSearch",
+            "WPFTweaksEndTaskOnTaskbar", "WPFTweaksDisableStoreSearch",
             "WPFTweaksRevertStartMenu", "WPFTweaksWidget", "WPFTweaksWindowsAI", "WPFTweaksRightClickMenu"
         }
     };
 
     private static readonly IReadOnlyList<AdvancedTweakItem> Tweaks =
     [
-        // ==================== 1. TEMEL İNCE AYARLAR (Essential Tweaks — 18) ====================
-        new("WPFTweaksRestorePoint", AdvancedTweakGroup.Essential,
-            "Geri Yükleme Noktası Oluştur", "Create Restore Point",
-            "İnce ayarlara başlamadan önce Windows Sistem Geri Yükleme noktası oluşturur.",
-            "Creates a Windows System Restore point before applying tweaks.",
-            "Uygularsanız ne olur? Değişikliklerden memnun kalmazsanız Windows'u tek adımda bu ana geri döndürebilirsiniz. Sistem Koruması kapalıysa etkinleştirmeyi dener.",
-            "What happens? Lets you roll Windows back to this exact state if anything feels off.",
-            "Oluşturulan geri yükleme noktası sistemde güvenle saklanır; geri alma gerektirmez.",
-            "The created restore point stays safely stored; no undo needed.",
-            [], CommandActionId: "restore-point"),
-
+        // ==================== 1. TEMEL İNCE AYARLAR (Essential Tweaks) ====================
         new("WPFTweaksTelemetry", AdvancedTweakGroup.Essential,
             "Telemetriyi Kapat", "Disable Telemetry",
             "Windows tanılama verisi toplamayı ve bağlı telemetri hizmetlerini en düşük düzeye indirir.",
@@ -87,19 +77,6 @@ public sealed partial class AdvancedSystemService
                 new(RegistryHive.LocalMachine, @"SYSTEM\Maps", "AutoUpdateEnabled", RegistryValueKind.DWord, 0, 1)
             ],
             Services: [new("lfsvc", "disabled", "demand")]),
-
-        new("WPFTweaksHiber", AdvancedTweakGroup.Essential,
-            "Hazırda Bekletmeyi (Hibernation) Kapat", "Disable Hibernation",
-            "Hazırda bekletme modunu kapatır ve C: sürücüsündeki hiberfil.sys dosyasını kaldırır.",
-            "Disables Hibernation and frees disk space used by hiberfil.sys.",
-            "Kapatırsanız ne olur? RAM boyutunuz kadar (genellikle 6–16 GB) disk alanı açılır ve Hızlı Başlatma da kapanır. Dizüstü bilgisayarda pili bitmeden derin uykuya alma (Hibernate) özelliğini kullanıyorsanız kapatmayın.",
-            "What happens? Frees several GB on C: (hiberfil.sys) and disables Fast Startup. Keep enabled on laptops if you use Hibernate.",
-            "Varsayılana döndürdüğünüzde powercfg /h on ile Hazırda Bekletme yeniden açılır.",
-            "Restoring default re-enables Hibernation via powercfg /h on.",
-            [
-                new(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HibernateEnabled", RegistryValueKind.DWord, 0, 1),
-                new(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings", "ShowHibernateOption", RegistryValueKind.DWord, 0, 1)
-            ], CommandActionId: "hibernation"),
 
         new("WPFTweaksWidget", AdvancedTweakGroup.Essential,
             "Widget'ları (Haberler ve İlgi Alanları) Kapat", "Disable Widgets",
@@ -149,10 +126,7 @@ public sealed partial class AdvancedSystemService
             [],
             Services: [
                 new("SysMain", "demand", "auto"),
-                new("WpcMonSvc", "demand", "demand"),
-                new("MapsBroker", "demand", "auto"),
-                new("RemoteRegistry", "disabled", "disabled"),
-                new("WerSvc", "demand", "demand")
+                new("MapsBroker", "demand", "auto")
             ]),
 
         new("WPFTweaksConsumerFeatures", AdvancedTweakGroup.Essential,
@@ -226,26 +200,6 @@ public sealed partial class AdvancedSystemService
             [
                 new(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\Device Metadata", "PreventDeviceMetadataFromNetwork", RegistryValueKind.DWord, 1, null, DeleteOnRevert: true)
             ]),
-
-        new("WPFTweaksDiskCleanup", AdvancedTweakGroup.Essential,
-            "Windows Disk Temizleme Aracını Çalıştır", "Run Windows Disk Cleanup",
-            "Windows yerleşik cleanmgr.exe aracını standart temizlik profiliyle çalıştırır.",
-            "Runs built-in Windows Disk Cleanup (cleanmgr.exe).",
-            "Uygularsanız ne olur? Eski Windows geçici dosyaları ve önbellekler güvenli şekilde temizlenir. Kişisel belgelerinize dokunulmaz.",
-            "What happens? Safely cleans temporary Windows files without touching personal documents.",
-            "Tek seferlik temizlik işlemidir; geri alma gerektirmez.",
-            "One-time cleanup operation; no undo required.",
-            [], CommandActionId: "disk-cleanup"),
-
-        new("WPFTweaksDeleteTempFiles", AdvancedTweakGroup.Essential,
-            "Geçici Dosyaları (Temp) Temizle", "Remove Temporary Files",
-            "Kullanıcı ve Windows Temp klasörlerindeki kilitli olmayan geçici dosyaları güvenli şekilde temizler.",
-            "Safely removes unlocked temporary files in user and Windows Temp folders.",
-            "Uygularsanız ne olur? Kullanımda olmayan geçici artıklar silinerek disk alanı açılır; çalışan programların kilitli dosyaları ve sembolik bağlantılar (ReparsePoint) atlanır.",
-            "What happens? Frees space from unused temp files while skipping locked files and reparse points.",
-            "Tek seferlik temizlik işlemidir; geri alma gerektirmez.",
-            "One-time cleanup operation; no undo required.",
-            [], CommandActionId: "delete-temp"),
 
         new("WPFTweaksDisableExplorerAutoDiscovery", AdvancedTweakGroup.Essential,
             "Dosya Gezgini Otomatik Klasör Algılamayı Kapat", "Disable Explorer Auto Folder Discovery",
@@ -440,9 +394,7 @@ public sealed partial class AdvancedSystemService
             "What happens? Disables legacy tunneling. CAUTION: Some Xbox games (e.g., Forza) and Xbox Party Chat rely on Teredo.",
             "Varsayılana döndürdüğünüzde Teredo varsayılan durumuna (default) alınır.",
             "Restoring default re-enables Teredo via netsh.",
-            [
-                new(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Services\Tcpip6\Parameters", "DisabledComponents", RegistryValueKind.DWord, 1, 0)
-            ], CommandActionId: "teredo"),
+            [], CommandActionId: "teredo"),
 
         new("WPFTweaksUTC", AdvancedTweakGroup.Advanced,
             "Donanım Saatini UTC Yap (Linux Dual-Boot)", "Set Hardware Clock to UTC (Dual-Boot)",
@@ -454,19 +406,6 @@ public sealed partial class AdvancedSystemService
             "Restoring default reverts RealTimeIsUniversal.",
             [
                 new(RegistryHive.LocalMachine, @"SYSTEM\CurrentControlSet\Control\TimeZoneInformation", "RealTimeIsUniversal", RegistryValueKind.DWord, 1, 0, DeleteOnRevert: true)
-            ]),
-
-        new("WPFTweaksRazerBlock", AdvancedTweakGroup.Advanced,
-            "Razer / Otomatik Sürücü Yardımcı Kurulumunu Engelle", "Block Automatic Device Co-Installers",
-            "Donanım takıldığında Razer Synapse vb. yardımcı yazılımların otomatik yüklenmesini engeller.",
-            "Disables automatic device co-installers (e.g., Razer Synapse auto-install).",
-            "Uygularsanız ne olur? Yeni cihaz taktığınızda üretici yazılımı kendiliğinden kurulmaz; sürücüleri kendiniz kurmak istersiniz.",
-            "What happens? Stops auto-installing vendor suites when plugging in peripherals.",
-            "Varsayılana döndürdüğünüzde cihaz yardımcı yükleyicileri yeniden açılır.",
-            "Restoring default re-enables device co-installers.",
-            [
-                new(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\DriverSearching", "SearchOrderConfig", RegistryValueKind.DWord, 0, 1),
-                new(RegistryHive.LocalMachine, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Device Installer", "DisableCoInstallers", RegistryValueKind.DWord, 1, 0)
             ]),
 
         new("WPFTweaksDisableWarningForUnsignedRdp", AdvancedTweakGroup.Advanced,
@@ -812,7 +751,7 @@ public sealed partial class AdvancedSystemService
             "Varsayılana döndürdüğünüzde S0 uyku ağ bağlantısı varsayılana döner.",
             "Restoring default re-enables S0 network connectivity.",
             [
-                new(RegistryHive.CurrentUser, @"SOFTWARE\Policies\Microsoft\Power\PowerSettings\f15576e8-98b7-4186-b944-eafa664402d9", "ACSettingIndex", RegistryValueKind.DWord, 0, 1, DeleteOnRevert: true)
+                new(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Power\PowerSettings\f15576e8-98b7-4186-b944-eafa664402d9", "ACSettingIndex", RegistryValueKind.DWord, 0, 1, DeleteOnRevert: true)
             ]),
 
         new("WPFToggleS3Sleep", AdvancedTweakGroup.Customize,
@@ -870,18 +809,12 @@ public sealed partial class AdvancedSystemService
     public IReadOnlyList<LegacyPanelItem> GetLegacyPanels() =>
     [
         new("control", "Denetim Masası", "Control Panel", "Klasik Windows Denetim Masası'nı açar.", "Opens classic Windows Control Panel.", SystemTools.Control, []),
-        new("compmgmt", "Bilgisayar Yönetimi", "Computer Management", "Disk Yönetimi, Olay Görüntüleyici ve Hizmetler konsolunu açar.", "Opens Computer Management console.", SystemTools.Mmc, [Path.Combine(Environment.SystemDirectory, "compmgmt.msc")]),
-        new("programs", "Programlar ve Özellikler", "Programs and Features", "Klasik program ekle/kaldır penceresini açar.", "Opens classic Programs and Features.", SystemTools.Control, ["appwiz.cpl"]),
-        new("network", "Ağ Bağlantıları", "Network Connections", "Ethernet ve Wi-Fi bağdaştırıcı ayarlarını açar.", "Opens Network Connections (ncpa.cpl).", SystemTools.Control, ["ncpa.cpl"]),
         new("power", "Güç Seçenekleri", "Power Options", "Klasik Windows güç planları penceresini açar.", "Opens classic Power Options.", SystemTools.Control, ["powercfg.cpl"]),
         new("sound", "Klasik Ses Ayarları", "Classic Sound Settings", "Kayıt/kayıttan yürütme aygıtları klasik penceresini açar.", "Opens classic Sound devices dialog.", SystemTools.Control, ["mmsys.cpl"]),
         new("mouse", "Fare Özellikleri", "Mouse Properties", "Fare hızı, işaretçi hassasiyeti ve tekerlek ayarlarını açar.", "Opens classic Mouse Properties.", SystemTools.Control, ["main.cpl"]),
         new("printers", "Yazıcılar ve Aygıtlar", "Devices and Printers", "Klasik Aygıtlar ve Yazıcılar penceresini açar.", "Opens Devices and Printers.", SystemTools.Control, ["printers"]),
-        new("system", "Sistem Özellikleri", "System Properties", "Bilgisayar adı, sanal bellek ve ortam değişkenlerini açar.", "Opens System Properties (sysdm.cpl).", SystemTools.Control, ["sysdm.cpl"]),
         new("timedate", "Tarih ve Saat", "Date and Time", "Klasik tarih, saat dilimi ve internet saati ayarlarını açar.", "Opens Date and Time settings.", SystemTools.Control, ["timedate.cpl"]),
         new("region", "Bölge Ayarları", "Region Settings", "Tarih/saat biçimi ve sistem yerel ayarlarını açar.", "Opens Region settings (intl.cpl).", SystemTools.Control, ["intl.cpl"]),
-        new("firewall", "Windows Güvenlik Duvarı", "Windows Defender Firewall", "Klasik Windows Güvenlik Duvarı ayarlarını açar.", "Opens Windows Defender Firewall.", SystemTools.Control, ["firewall.cpl"]),
-        new("security", "Güvenlik ve Bakım", "Security and Maintenance", "Klasik Güvenlik ve Bakım merkezini açar.", "Opens Security and Maintenance.", SystemTools.Control, ["wscui.cpl"]),
-        new("rstrui", "Sistem Geri Yükleme", "System Restore", "Windows Sistem Geri Yükleme sihirbazını açar.", "Opens System Restore wizard.", SystemTools.Rstrui, [])
+        new("security", "Güvenlik ve Bakım", "Security and Maintenance", "Klasik Güvenlik ve Bakım merkezini açar.", "Opens Security and Maintenance.", SystemTools.Control, ["wscui.cpl"])
     ];
 }

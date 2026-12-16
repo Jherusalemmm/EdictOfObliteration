@@ -47,7 +47,7 @@ public sealed class CogitatorQueueView : UserControl
         ForeColor = _theme.PhosphorPrimary;
         Font = _theme.SmallMonoFont;
 
-        _rowHeight = Math.Max(22, _theme.SmallMonoFont.Height + 8);
+        _rowHeight = Math.Max(24, Math.Max(_theme.BodyBoldFont.Height, _theme.SmallMonoFont.Height) + 8);
     }
 
     public void SetItems(IReadOnlyList<QueueJobSnapshot> snapshot)
@@ -97,9 +97,9 @@ public sealed class CogitatorQueueView : UserControl
         return new Rectangle(2, y, Math.Max(20, contentW), _rowHeight);
     }
 
-    private static Rectangle GetRemoveButtonRect(Rectangle rowRect)
+    private Rectangle GetRemoveButtonRect(Rectangle rowRect)
     {
-        int btnW = 20;
+        int btnW = Math.Max(20, _theme.SmallMonoFont.Height + 6);
         return new Rectangle(rowRect.Right - btnW - 3, rowRect.Top + 2, btnW, rowRect.Height - 4);
     }
 
@@ -383,11 +383,19 @@ public sealed class CogitatorQueueView : UserControl
             _ => _theme.PhosphorReadableMuted
         };
 
-        int badgeW = Math.Max(84, TextRenderer.MeasureText("[Tamamlandı]", _theme.SmallMonoFont).Width + 4);
-        int removeSpace = job.Status == QueueJobStatus.Queued ? 26 : 4;
+        int badgeW = Math.Max(88, new[]
+        {
+            L.T("[Tamamlandı]", "[Done]"),
+            L.T("[Yen. Başlat]", "[Restart]"),
+            L.T("[İşleniyor]", "[Running]"),
+            L.T("[Sırada]", "[Queued]")
+        }.Max(s => TextRenderer.MeasureText(s, _theme.SmallMonoFont).Width) + 6);
+        var remRect = GetRemoveButtonRect(rect);
+        int rightLimit = job.Status == QueueJobStatus.Queued ? (remRect.Left - 4) : (rect.Right - 4);
 
         var badgeRect = new Rectangle(rect.Left + 5, rect.Top, badgeW, rect.Height);
-        var titleRect = new Rectangle(badgeRect.Right + 4, rect.Top, Math.Max(20, rect.Right - badgeRect.Right - removeSpace - 6), rect.Height);
+        int titleX = badgeRect.Right + 4;
+        var titleRect = new Rectangle(titleX, rect.Top, Math.Max(8, rightLimit - titleX), rect.Height);
 
         TextRenderer.DrawText(
             g,
@@ -395,7 +403,7 @@ public sealed class CogitatorQueueView : UserControl
             _theme.SmallMonoFont,
             badgeRect,
             badgeColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
 
         string label = $"({FormatType(job.JobType)}) {job.DisplayName}";
         Color textColor = job.Status == QueueJobStatus.Running
@@ -408,11 +416,10 @@ public sealed class CogitatorQueueView : UserControl
             job.Status == QueueJobStatus.Running ? _theme.BodyBoldFont : _theme.SmallMonoFont,
             titleRect,
             textColor,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
 
         if (job.Status == QueueJobStatus.Queued)
         {
-            var remRect = GetRemoveButtonRect(rect);
             using (var remBg = new SolidBrush(removeHovered ? _theme.CrimsonAlert : _theme.CrtScreenBack))
             {
                 g.FillRectangle(remBg, remRect);
@@ -427,7 +434,7 @@ public sealed class CogitatorQueueView : UserControl
                 _theme.SmallMonoFont,
                 remRect,
                 removeHovered ? Color.White : _theme.AmberAlert,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
         }
     }
 

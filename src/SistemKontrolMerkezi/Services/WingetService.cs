@@ -23,16 +23,6 @@ public sealed partial class WingetService : IWingetService
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9._+-]*\.[a-zA-Z0-9._+-]+$", RegexOptions.Compiled)]
     private static partial Regex ValidPackageIdRegex();
 
-    // Winget indirme ilerleme satırlarını (ör. "12.4 MB / 45.0 MB", "%45", "45%") yakalar
-    [GeneratedRegex(@"^(\d+([.,]\d+)?\s*(KB|MB|GB)\s*/\s*\d+([.,]\d+)?\s*(KB|MB|GB)|%?\d{1,3}%?)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
-    private static partial Regex DownloadProgressLineRegex();
-
-    [GeneratedRegex(@"\s{2,}", RegexOptions.Compiled)]
-    private static partial Regex MultiSpaceSplitRegex();
-
-    [GeneratedRegex(@"(?<!\S)([a-zA-Z0-9][a-zA-Z0-9._+-]*\.[a-zA-Z0-9._+-]+)(?!\S)", RegexOptions.Compiled)]
-    private static partial Regex DottedPackageIdTokenRegex();
-
     private readonly IProcessRunner _processRunner;
 
     public string CatalogFilePath { get; }
@@ -170,6 +160,16 @@ public sealed partial class WingetService : IWingetService
             return false;
         }
 
+        try
+        {
+            FileOperationPaths.EnsureRegularDirectory(cleanFull);
+        }
+        catch (IOException ex)
+        {
+            errorMessage = ex.Message;
+            return false;
+        }
+
         normalizedPath = cleanFull;
         return true;
     }
@@ -267,38 +267,50 @@ public sealed partial class WingetService : IWingetService
         }
 
         // SHA-256 doğrulaması her zaman aktif: --ignore-security-hash ve --force kesinlikle kullanılmaz.
-        var arguments = new List<string>(14)
+        List<string> BuildInstallArgs(string? locationDir)
         {
-            "install",
-            "--id", app.Id,
-            "--exact",
-            "--source", "winget",
-            "--silent",
-            "--disable-interactivity",
-            "--accept-package-agreements",
-            "--accept-source-agreements"
-        };
+            var args = new List<string>(14)
+            {
+                "install",
+                "--id", app.Id,
+                "--exact",
+                "--source", "winget",
+                "--silent",
+                "--disable-interactivity",
+                "--accept-package-agreements",
+                "--accept-source-agreements"
+            };
 
-        if (!string.IsNullOrWhiteSpace(app.Scope))
-        {
-            arguments.Add("--scope");
-            arguments.Add(app.Scope);
+            if (!string.IsNullOrWhiteSpace(app.Scope))
+            {
+                args.Add("--scope");
+                args.Add(app.Scope);
+            }
+
+            if (!string.IsNullOrWhiteSpace(locationDir))
+            {
+                args.Add("--location");
+                args.Add(locationDir);
+            }
+
+            return args;
         }
 
+        string? validBaseDir = null;
+        string? targetAppDir = null;
         bool usedCustomLocation = false;
         if (!string.IsNullOrWhiteSpace(customBaseDirectory))
         {
-            if (!TryValidateBaseInstallDirectory(customBaseDirectory, out string validBaseDir, out string dirError))
+            if (!TryValidateBaseInstallDirectory(customBaseDirectory, out string validated, out string dirError))
             {
                 onOutputLine?.Invoke(L.T($"[GÜVENLİK ENGELİ] {dirError}", $"[SECURITY BLOCK] {dirError}"));
                 return new WingetInstallResult(app, WingetInstallState.Failed, -1, dirError);
             }
 
+            validBaseDir = validated;
             if (app.SupportsCustomLocation)
             {
-                string targetAppDir = BuildAppSubdirectoryPath(validBaseDir, app);
-                arguments.Add("--location");
-                arguments.Add(targetAppDir);
+                targetAppDir = BuildAppSubdirectoryPath(validBaseDir, app);
                 usedCustomLocation = true;
                 onOutputLine?.Invoke(L.T($"[KONUM] Hedef kurulum klasörü: {targetAppDir}", $"[LOCATION] Target install folder: {targetAppDir}"));
             }
@@ -318,15 +330,80 @@ public sealed partial class WingetService : IWingetService
             return new WingetInstallResult(app, WingetInstallState.Failed, -1, L.T("winget bulunamadı (Uygulama Yükleyicisi gerekli).", "winget not found (App Installer required)."));
         }
 
+        Task<CommandResult> RunInstallAsync(List<string> args, bool unelevated)
+        {
+            onOutputLine?.Invoke($"    winget {string.Join(' ', args)}");
+            return unelevated
+                ? _processRunner.RunUnelevatedAsync(
+                    wingetPath,
+                    args,
+                    onOutputLine: line => RouteOutputLine(line, isErrorStream: false, onOutputLine, onProgressLine),
+                    onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
+                    outputEncoding: Encoding.UTF8,
+                    cancellationToken: CancellationToken.None)
+                : _processRunner.RunAsync(
+                    wingetPath,
+                    args,
+                    onOutputLine: line => RouteOutputLine(line, isErrorStream: false, onOutputLine, onProgressLine),
+                    onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
+                    outputEncoding: Encoding.UTF8,
+                    cancellationToken: CancellationToken.None);
+        }
+
         // Çalışan kurulum programı ASLA zorla sonlandırılmaz (yarım kurulum ve bozuk
         // kaldırma kayıtlarını önlemek için). Bu yüzden işleme iptal belirteci verilmez.
-        var result = await _processRunner.RunAsync(
-            wingetPath,
-            arguments,
-            onOutputLine: line => RouteOutputLine(line, isErrorStream: false, onOutputLine, onProgressLine),
-            onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
-            outputEncoding: Encoding.UTF8,
-            cancellationToken: CancellationToken.None).ConfigureAwait(false);
+        bool runUnelevated = false;
+        var currentArgs = BuildInstallArgs(targetAppDir);
+        var result = await RunInstallAsync(currentArgs, runUnelevated).ConfigureAwait(false);
+
+        // 1) Sabit konumlu veya --location parametresini reddeden paketlerde otomatik Windows varsayılan konumuna geri dön
+        if (usedCustomLocation && IsLocationUnsupportedFailure(result))
+        {
+            onOutputLine?.Invoke(L.T(
+                $"[BİLGİ] {app.Name} özel kurulum klasörünü desteklemiyor; Windows varsayılan konumuna yeniden kuruluyor...",
+                $"[INFO] {app.Name} does not support custom install folders; retrying with Windows default location..."));
+            targetAppDir = null;
+            usedCustomLocation = false;
+            currentArgs = BuildInstallArgs(locationDir: null);
+            result = await RunInstallAsync(currentArgs, runUnelevated).ConfigureAwait(false);
+        }
+
+        // 2) Özel konum seçilmemişken yükleyici --location zorunlu kılıyorsa (ör. Blizzard.BattleNet) Program Files altına kur
+        if (!usedCustomLocation && result.ExitCode == ExitCodeInstallLocationRequired)
+        {
+            string defaultProgramFilesDir = BuildAppSubdirectoryPath(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                app);
+            onOutputLine?.Invoke(L.T(
+                $"[BİLGİ] {app.Name} açık kurulum klasörü gerektiriyor; '{defaultProgramFilesDir}' konumuna kuruluyor...",
+                $"[INFO] {app.Name} requires an explicit install folder; installing to '{defaultProgramFilesDir}'..."));
+            targetAppDir = defaultProgramFilesDir;
+            usedCustomLocation = true;
+            currentArgs = BuildInstallArgs(targetAppDir);
+            result = await RunInstallAsync(currentArgs, runUnelevated).ConfigureAwait(false);
+        }
+
+        // 3) Yönetici yükseltmesini reddeden (elevationProhibited) veya kullanıcı kapsamı bekleyen yükleyicilerde standart kullanıcıyla tekrar dene
+        if (!runUnelevated && (result.ExitCode == ExitCodeInstallerProhibitsElevation
+            || (result.ExitCode == ExitCodeNoApplicableInstaller && string.IsNullOrWhiteSpace(app.Scope) && !usedCustomLocation)))
+        {
+            onOutputLine?.Invoke(L.T(
+                $"[BİLGİ] {app.Name} yönetici yetkisi olmadan (standart kullanıcı bağlamında) yeniden deneniyor...",
+                $"[INFO] Retrying {app.Name} without administrator elevation (standard user context)..."));
+            runUnelevated = true;
+            result = await RunInstallAsync(currentArgs, runUnelevated).ConfigureAwait(false);
+
+            if (usedCustomLocation && IsLocationUnsupportedFailure(result))
+            {
+                onOutputLine?.Invoke(L.T(
+                    $"[BİLGİ] {app.Name} özel kurulum klasörünü desteklemiyor; Windows varsayılan konumuna yeniden kuruluyor...",
+                    $"[INFO] {app.Name} does not support custom install folders; retrying with Windows default location..."));
+                targetAppDir = null;
+                usedCustomLocation = false;
+                currentArgs = BuildInstallArgs(locationDir: null);
+                result = await RunInstallAsync(currentArgs, runUnelevated).ConfigureAwait(false);
+            }
+        }
 
         if (result.IsCancelled)
         {
@@ -342,6 +419,19 @@ public sealed partial class WingetService : IWingetService
         }
 
         return interpreted;
+    }
+
+    private static bool IsLocationUnsupportedFailure(CommandResult result)
+    {
+        if (result.ExitCode is ExitCodeUnsupportedArgument or ExitCodeNoApplicableInstaller)
+        {
+            return true;
+        }
+
+        string combined = StripAnsi(result.StandardOutput + "\n" + result.StandardError);
+        return combined.Contains("--location", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("install location", StringComparison.OrdinalIgnoreCase)
+            || combined.Contains("kurulum konumu", StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<IReadOnlySet<string>> GetInstalledPackageIdsAsync(CancellationToken cancellationToken = default)
@@ -645,7 +735,7 @@ public sealed partial class WingetService : IWingetService
 
         var result = await _processRunner.RunAsync(
             wingetPath,
-            ["upgrade", "--source", "winget", "--accept-source-agreements", "--disable-interactivity"],
+            ["upgrade", "--source", "winget", "--include-unknown", "--accept-source-agreements", "--disable-interactivity"],
             outputEncoding: Encoding.UTF8,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -678,20 +768,7 @@ public sealed partial class WingetService : IWingetService
             outputEncoding: Encoding.UTF8,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
-        if (result.IsCancelled)
-        {
-            throw new OperationCanceledException(cancellationToken);
-        }
-
-        string combined = string.IsNullOrWhiteSpace(result.StandardOutput)
-            ? result.StandardError
-            : result.StandardOutput;
-        if (string.IsNullOrWhiteSpace(combined))
-        {
-            return [];
-        }
-
-        return ParseSearchOutput(combined);
+        return ParseSearchOutput(ReadScanOutput(result, cancellationToken));
     }
 
     public async Task<QueueJobOutcome> UpgradeAppAsync(
@@ -719,19 +796,34 @@ public sealed partial class WingetService : IWingetService
         }
 
         // SHA-256 doğrulaması her zaman aktif; --ignore-security-hash ve --force kesinlikle kullanılmaz.
-        var arguments = new List<string>(10)
+        List<string> BuildUpgradeArgs(bool includeUnknown, string? locationDir)
         {
-            "upgrade",
-            "--id", item.Id,
-            "--exact",
-            "--source", "winget",
-            "--silent",
-            "--disable-interactivity",
-            "--accept-package-agreements",
-            "--accept-source-agreements"
-        };
+            var args = new List<string>(12)
+            {
+                "upgrade",
+                "--id", item.Id,
+                "--exact",
+                "--source", "winget",
+                "--silent",
+                "--disable-interactivity",
+                "--accept-package-agreements",
+                "--accept-source-agreements"
+            };
+            if (includeUnknown)
+            {
+                args.Add("--include-unknown");
+            }
+            if (!string.IsNullOrWhiteSpace(locationDir))
+            {
+                args.Add("--location");
+                args.Add(locationDir);
+            }
+            return args;
+        }
 
-        onOutputLine?.Invoke($"    winget upgrade --id {item.Id} --exact --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements");
+        bool needsIncludeUnknown = IsUnknownVersionString(item.CurrentVersion);
+        var arguments = BuildUpgradeArgs(needsIncludeUnknown, locationDir: null);
+        onOutputLine?.Invoke($"    winget {string.Join(' ', arguments)}");
 
         var result = await _processRunner.RunAsync(
             wingetPath,
@@ -740,6 +832,36 @@ public sealed partial class WingetService : IWingetService
             onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
             outputEncoding: Encoding.UTF8,
             cancellationToken: CancellationToken.None).ConfigureAwait(false);
+
+        if (result.ExitCode == ExitCodeInstallLocationRequired)
+        {
+            string fallbackDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                string.IsNullOrWhiteSpace(SanitizeFolderName(item.Name)) ? SanitizeFolderName(item.Id) : SanitizeFolderName(item.Name));
+            var locArgs = BuildUpgradeArgs(needsIncludeUnknown, fallbackDir);
+            onOutputLine?.Invoke($"    winget {string.Join(' ', locArgs)}");
+            result = await _processRunner.RunAsync(
+                wingetPath,
+                locArgs,
+                onOutputLine: line => RouteOutputLine(line, isErrorStream: false, onOutputLine, onProgressLine),
+                onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
+                outputEncoding: Encoding.UTF8,
+                cancellationToken: CancellationToken.None).ConfigureAwait(false);
+        }
+
+        if (result.ExitCode == ExitCodeInstallerProhibitsElevation)
+        {
+            onOutputLine?.Invoke(L.T(
+                $"[BİLGİ] {item.Name} yönetici yetkisi olmadan (standart kullanıcı bağlamında) yeniden deneniyor...",
+                $"[INFO] Retrying {item.Name} without administrator elevation (standard user context)..."));
+            result = await _processRunner.RunUnelevatedAsync(
+                wingetPath,
+                arguments,
+                onOutputLine: line => RouteOutputLine(line, isErrorStream: false, onOutputLine, onProgressLine),
+                onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
+                outputEncoding: Encoding.UTF8,
+                cancellationToken: CancellationToken.None).ConfigureAwait(false);
+        }
 
         if (result.ExitCode == 0)
         {
@@ -756,17 +878,26 @@ public sealed partial class WingetService : IWingetService
             return new QueueJobOutcome(false, L.T("Güncelleme için Windows'u yeniden başlatın.", "Restart Windows before updating."), RebootRequired: true);
         }
 
-        if (result.ExitCode is ExitCodeUpdateNotApplicable or ExitCodePackageAlreadyInstalled or ExitCodeInstallAlreadyInstalled)
+        if (IsAlreadyInstalledOrUpToDate(result.ExitCode))
         {
             return new QueueJobOutcome(true, L.T("Zaten güncel sürüm kurulu.", "Already up to date."));
         }
 
-        if (result.ExitCode == ExitCodeMsiAlreadyRunning)
+        return new QueueJobOutcome(false, FormatFailureSummary(result));
+    }
+
+    private static bool IsUnknownVersionString(string? version)
+    {
+        if (string.IsNullOrWhiteSpace(version))
         {
-            return new QueueJobOutcome(false, L.T("Başka bir Windows kurulumu çalışıyor (Kod: 1618).", "Another Windows installer is already running (Code: 1618)."));
+            return true;
         }
 
-        return new QueueJobOutcome(false, ExtractSummary(result.StandardError, result.StandardOutput, result.ExitCode));
+        string v = version.Trim();
+        return v is "-" or "Unknown" or "Bilinmiyor" or "Bilinmeyen"
+            || v.Equals("Unknown", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("Bilinmiyor", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("Bilinmeyen", StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<QueueJobOutcome> UninstallAppAsync(
@@ -798,17 +929,18 @@ public sealed partial class WingetService : IWingetService
             return new QueueJobOutcome(false, L.T("winget bulunamadı (Uygulama Yükleyicisi gerekli).", "winget not found (App Installer required)."));
         }
 
-        var arguments = new List<string>(8)
+        var arguments = new List<string>(9)
         {
             "uninstall",
             "--id", app.Id,
             "--exact",
             "--source", "winget",
             "--silent",
-            "--disable-interactivity"
+            "--disable-interactivity",
+            "--accept-source-agreements"
         };
 
-        onOutputLine?.Invoke($"    winget uninstall --id {app.Id} --exact --source winget --silent --disable-interactivity");
+        onOutputLine?.Invoke($"    winget {string.Join(' ', arguments)}");
 
         var result = await _processRunner.RunAsync(
             wingetPath,
@@ -817,6 +949,20 @@ public sealed partial class WingetService : IWingetService
             onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
             outputEncoding: Encoding.UTF8,
             cancellationToken: CancellationToken.None).ConfigureAwait(false);
+
+        if (result.ExitCode == ExitCodeInstallerProhibitsElevation)
+        {
+            onOutputLine?.Invoke(L.T(
+                $"[BİLGİ] {app.Name} kaldırma işlemi standart kullanıcı bağlamında yeniden deneniyor...",
+                $"[INFO] Retrying uninstall of {app.Name} without administrator elevation..."));
+            result = await _processRunner.RunUnelevatedAsync(
+                wingetPath,
+                arguments,
+                onOutputLine: line => RouteOutputLine(line, isErrorStream: false, onOutputLine, onProgressLine),
+                onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
+                outputEncoding: Encoding.UTF8,
+                cancellationToken: CancellationToken.None).ConfigureAwait(false);
+        }
 
         if (result.ExitCode == 0)
         {
@@ -828,87 +974,29 @@ public sealed partial class WingetService : IWingetService
             return new QueueJobOutcome(true, L.T("Kaldırıldı (yeniden başlatma önerilir).", "Uninstalled (restart recommended)."), RebootRequired: true);
         }
 
-        if (result.ExitCode == ExitCodeMsiAlreadyRunning)
+        if (result.ExitCode == RebootRequiredBeforeInstall)
         {
-            return new QueueJobOutcome(false, L.T("Başka bir Windows kurulumu/kaldırması çalışıyor (Kod: 1618).", "Another Windows installer/uninstaller is already running (Code: 1618)."));
+            return new QueueJobOutcome(false, L.T("Kaldırma için Windows'u yeniden başlatın.", "Restart Windows before uninstalling."), RebootRequired: true);
         }
 
-        return new QueueJobOutcome(false, ExtractSummary(result.StandardError, result.StandardOutput, result.ExitCode));
+        return new QueueJobOutcome(false, FormatFailureSummary(result));
     }
 
     internal static IReadOnlyList<WingetInstalledAppItem> ParseInstalledApps(string rawOutput)
     {
         var items = new List<WingetInstalledAppItem>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool pastSeparator = false;
-
-        foreach (string rawLine in rawOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var row in WingetTableParser.Parse(rawOutput, IsValidPackageId, isStore: false, expectedSource: "winget"))
         {
-            string line = rawLine.Trim();
-            if (!pastSeparator)
-            {
-                if (IsSeparatorLine(line))
-                {
-                    pastSeparator = true;
-                }
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("---", StringComparison.Ordinal))
+            if (!seen.Add(row.Id))
             {
                 continue;
             }
 
-            string[] parts = MultiSpaceSplitRegex().Split(line);
-            if (parts.Length >= 3)
-            {
-                string colId = parts[1].Trim();
-                if (IsValidPackageId(colId) && colId.Any(char.IsLetter) && seen.Add(colId))
-                {
-                    string name = parts[0].Trim();
-                    string version = parts[2].Trim();
-                    if (string.Equals(version, "winget", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(version))
-                    {
-                        version = "-";
-                    }
-
-                    items.Add(new WingetInstalledAppItem(
-                        colId,
-                        string.IsNullOrWhiteSpace(name) ? colId : name,
-                        version));
-                    continue;
-                }
-            }
-
-            foreach (Match m in DottedPackageIdTokenRegex().Matches(line))
-            {
-                string id = m.Groups[1].Value;
-                if (!IsValidPackageId(id) || !id.Any(char.IsLetter) || m.Index <= 0)
-                {
-                    continue;
-                }
-
-                string name = line[..m.Index].Trim();
-                string tail = line[(m.Index + id.Length)..].Trim();
-                string[] tailTokens = MultiSpaceSplitRegex().Split(tail);
-                bool hasVersionOrSource = tail.Length == 0
-                    || string.Equals(tailTokens[0], "winget", StringComparison.OrdinalIgnoreCase)
-                    || IsVersionLikeToken(tailTokens[0]);
-                if (!hasVersionOrSource)
-                {
-                    continue;
-                }
-
-                string version = tail.Length > 0 && !string.Equals(tailTokens[0], "winget", StringComparison.OrdinalIgnoreCase)
-                    ? tailTokens[0]
-                    : "-";
-
-                if (!string.IsNullOrWhiteSpace(name) && seen.Add(id))
-                {
-                    items.Add(new WingetInstalledAppItem(id, name, version));
-                    break;
-                }
-            }
+            string version = string.IsNullOrWhiteSpace(row.Col3) || string.Equals(row.Col3, "winget", StringComparison.OrdinalIgnoreCase)
+                ? "-"
+                : row.Col3;
+            items.Add(new WingetInstalledAppItem(row.Id, row.Name, version));
         }
 
         items.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
@@ -965,62 +1053,9 @@ public sealed partial class WingetService : IWingetService
     internal static HashSet<string> ParseInstalledIds(string rawOutput)
     {
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool pastSeparator = false;
-
-        foreach (string rawLine in rawOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var row in WingetTableParser.Parse(rawOutput, IsValidPackageId, isStore: false, expectedSource: "winget"))
         {
-            string line = rawLine.Trim();
-            if (!pastSeparator)
-            {
-                if (IsSeparatorLine(line))
-                {
-                    pastSeparator = true;
-                }
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("---", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            string[] parts = MultiSpaceSplitRegex().Split(line);
-            if (parts.Length >= 2)
-            {
-                string colId = parts[1].Trim();
-                if (IsValidPackageId(colId) && colId.Any(char.IsLetter))
-                {
-                    ids.Add(colId);
-                    continue;
-                }
-            }
-
-            string? fallbackCandidate = null;
-            foreach (Match m in DottedPackageIdTokenRegex().Matches(line))
-            {
-                string candidate = m.Groups[1].Value;
-                if (!IsValidPackageId(candidate) || !candidate.Any(char.IsLetter) || m.Index <= 0)
-                {
-                    continue;
-                }
-
-                fallbackCandidate ??= candidate;
-                string tail = line[(m.Index + candidate.Length)..].Trim();
-                string[] tailTokens = MultiSpaceSplitRegex().Split(tail);
-                if (tail.Length == 0
-                    || string.Equals(tailTokens[0], "winget", StringComparison.OrdinalIgnoreCase)
-                    || IsVersionLikeToken(tailTokens[0]))
-                {
-                    ids.Add(candidate);
-                    fallbackCandidate = null;
-                    break;
-                }
-            }
-
-            if (fallbackCandidate is not null)
-            {
-                ids.Add(fallbackCandidate);
-            }
+            ids.Add(row.Id);
         }
 
         return ids;
@@ -1030,63 +1065,22 @@ public sealed partial class WingetService : IWingetService
     {
         var items = new List<WingetUpgradeItem>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool pastSeparator = false;
 
-        foreach (string rawLine in rawOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var row in WingetTableParser.Parse(rawOutput, IsValidPackageId, isStore: false, expectedSource: "winget"))
         {
-            string line = rawLine.Trim();
-            if (!pastSeparator)
-            {
-                if (IsSeparatorLine(line))
-                {
-                    pastSeparator = true;
-                }
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("---", StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(row.Col3) || string.IsNullOrWhiteSpace(row.Col4))
             {
                 continue;
             }
 
-            string[] parts = MultiSpaceSplitRegex().Split(line);
-            if (parts.Length >= 4)
+            if (string.Equals(row.Col4, "winget", StringComparison.OrdinalIgnoreCase))
             {
-                string colId = parts[1].Trim();
-                if (IsValidPackageId(colId) && colId.Any(char.IsLetter) && seen.Add(colId))
-                {
-                    items.Add(new WingetUpgradeItem(
-                        colId,
-                        parts[0].Trim(),
-                        parts[2].Trim(),
-                        parts[3].Trim()));
-                    continue;
-                }
+                continue;
             }
 
-            foreach (Match m in DottedPackageIdTokenRegex().Matches(line))
+            if (seen.Add(row.Id))
             {
-                string id = m.Groups[1].Value;
-                if (!IsValidPackageId(id) || !id.Any(char.IsLetter) || m.Index <= 0)
-                {
-                    continue;
-                }
-
-                string name = line[..m.Index].Trim();
-                string tail = line[(m.Index + id.Length)..].Trim();
-                string[] tailTokens = MultiSpaceSplitRegex().Split(tail);
-                if (tailTokens.Length < 2
-                    || !IsVersionLikeToken(tailTokens[0])
-                    || !IsVersionLikeToken(tailTokens[1]))
-                {
-                    continue;
-                }
-
-                if (!string.IsNullOrWhiteSpace(name) && seen.Add(id))
-                {
-                    items.Add(new WingetUpgradeItem(id, name, tailTokens[0], tailTokens[1]));
-                    break;
-                }
+                items.Add(new WingetUpgradeItem(row.Id, row.Name, row.Col3, row.Col4));
             }
         }
 
@@ -1097,102 +1091,22 @@ public sealed partial class WingetService : IWingetService
     {
         var items = new List<WingetSearchResultItem>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        bool pastSeparator = false;
 
-        foreach (string rawLine in rawOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var row in WingetTableParser.Parse(rawOutput, IsValidPackageId, isStore: false, expectedSource: "winget"))
         {
-            string line = rawLine.Trim();
-            if (!pastSeparator)
-            {
-                if (IsSeparatorLine(line))
-                {
-                    pastSeparator = true;
-                }
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("---", StringComparison.Ordinal))
+            if (!seen.Add(row.Id))
             {
                 continue;
             }
 
-            string[] parts = MultiSpaceSplitRegex().Split(line);
-            if (parts.Length >= 3)
-            {
-                string colId = parts[1].Trim();
-                if (IsValidPackageId(colId) && colId.Any(char.IsLetter) && seen.Add(colId))
-                {
-                    string name = parts[0].Trim();
-                    string version = parts[2].Trim();
-                    if (string.Equals(version, "winget", StringComparison.OrdinalIgnoreCase))
-                    {
-                        version = "-";
-                    }
-
-                    items.Add(new WingetSearchResultItem(
-                        colId,
-                        string.IsNullOrWhiteSpace(name) ? colId : name,
-                        string.IsNullOrWhiteSpace(version) ? "-" : version));
-                    continue;
-                }
-            }
-
-            foreach (Match m in DottedPackageIdTokenRegex().Matches(line))
-            {
-                string id = m.Groups[1].Value;
-                if (!IsValidPackageId(id) || !id.Any(char.IsLetter) || m.Index <= 0)
-                {
-                    continue;
-                }
-
-                string name = line[..m.Index].Trim();
-                string tail = line[(m.Index + id.Length)..].Trim();
-                string[] tailTokens = MultiSpaceSplitRegex().Split(tail);
-                bool hasVersionOrSource = tail.Length == 0
-                    || string.Equals(tailTokens[0], "winget", StringComparison.OrdinalIgnoreCase)
-                    || IsVersionLikeToken(tailTokens[0]);
-                if (!hasVersionOrSource)
-                {
-                    continue;
-                }
-
-                string version = tail.Length > 0 && !string.Equals(tailTokens[0], "winget", StringComparison.OrdinalIgnoreCase)
-                    ? tailTokens[0]
-                    : "-";
-
-                if (!string.IsNullOrWhiteSpace(name) && seen.Add(id))
-                {
-                    items.Add(new WingetSearchResultItem(id, name, version));
-                    break;
-                }
-            }
+            string version = string.IsNullOrWhiteSpace(row.Col3) || string.Equals(row.Col3, "winget", StringComparison.OrdinalIgnoreCase)
+                ? "-"
+                : row.Col3;
+            items.Add(new WingetSearchResultItem(row.Id, row.Name, version));
         }
 
         return items;
     }
-
-    private static bool IsVersionLikeToken(string token)
-    {
-        if (string.IsNullOrWhiteSpace(token))
-        {
-            return false;
-        }
-
-        string trimmed = token.Trim();
-        if (string.Equals(trimmed, "Unknown", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if ((trimmed[0] == '<' || trimmed[0] == '>') && trimmed.Length > 1)
-        {
-            trimmed = trimmed[1..].TrimStart();
-        }
-
-        return trimmed.Length > 0 && char.IsDigit(trimmed[0]);
-    }
-
-    private static bool IsSeparatorLine(string line) => line.Length >= 12 && line.All(c => c == '-');
 
     private static bool IsSameOrSubdirectoryOf(string candidateDir, string protectedDir)
     {
@@ -1278,7 +1192,7 @@ public sealed partial class WingetService : IWingetService
             };
         }
 
-        if (result.ExitCode is ExitCodeUpdateNotApplicable or ExitCodePackageAlreadyInstalled or ExitCodeInstallAlreadyInstalled)
+        if (IsAlreadyInstalledOrUpToDate(result.ExitCode))
         {
             return new WingetInstallResult(
                 app,
@@ -1287,17 +1201,7 @@ public sealed partial class WingetService : IWingetService
                 L.T("Zaten güncel sürüm kurulu.", "Already up to date."));
         }
 
-        if (result.ExitCode == ExitCodeMsiAlreadyRunning)
-        {
-            return new WingetInstallResult(
-                app,
-                WingetInstallState.Failed,
-                result.ExitCode,
-                L.T("Başka bir Windows kurulumu çalışıyor, lütfen bitmesini bekleyin (Kod: 1618).", "Another Windows installer is already running; please wait (Code: 1618)."));
-        }
-
-        string errSummary = ExtractSummary(result.StandardError, result.StandardOutput, result.ExitCode);
-        return new WingetInstallResult(app, WingetInstallState.Failed, result.ExitCode, errSummary);
+        return new WingetInstallResult(app, WingetInstallState.Failed, result.ExitCode, FormatFailureSummary(result));
     }
 
     private static void RouteOutputLine(
@@ -1314,7 +1218,7 @@ public sealed partial class WingetService : IWingetService
         string[] segments = rawLine.Split('\r', StringSplitOptions.RemoveEmptyEntries);
         foreach (string segment in segments)
         {
-            string trimmed = segment.Trim();
+            string trimmed = StripAnsi(segment).Trim();
             if (string.IsNullOrEmpty(trimmed))
             {
                 continue;
@@ -1325,7 +1229,7 @@ public sealed partial class WingetService : IWingetService
                 continue;
             }
 
-            if (!isErrorStream && IsProgressBarFrame(trimmed))
+            if (!isErrorStream && IsProgressOrSpinnerFrame(trimmed))
             {
                 onProgressLine?.Invoke(ExtractReadableProgress(trimmed));
                 continue;
@@ -1333,43 +1237,5 @@ public sealed partial class WingetService : IWingetService
 
             onOutputLine?.Invoke(isErrorStream ? $"[STDERR] {trimmed}" : trimmed);
         }
-    }
-
-    private static bool IsProgressBarFrame(string line)
-    {
-        if (line.Any(c => c is '█' or '▓' or '▒' or '░' or '■' or '□'))
-        {
-            return true;
-        }
-
-        return DownloadProgressLineRegex().IsMatch(line);
-    }
-
-    private static string ExtractReadableProgress(string progressLine)
-    {
-        var cleaned = new StringBuilder(progressLine.Length);
-        foreach (char c in progressLine)
-        {
-            if (c is not ('█' or '▓' or '▒' or '░' or '■' or '□'))
-            {
-                cleaned.Append(c);
-            }
-        }
-
-        string text = cleaned.ToString().Trim();
-        return string.IsNullOrEmpty(text) ? L.T("İndiriliyor...", "Downloading...") : text;
-    }
-
-    private static string ExtractSummary(string stderr, string stdout, int exitCode)
-    {
-        string source = !string.IsNullOrWhiteSpace(stderr) ? stderr : stdout;
-        string? lastMeaningfulLine = source
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim())
-            .LastOrDefault(l => l.Length > 2 && !IsProgressBarFrame(l));
-
-        return string.IsNullOrWhiteSpace(lastMeaningfulLine)
-            ? L.T($"Hata (Kod: 0x{exitCode:X8})", $"Error (Code: 0x{exitCode:X8})")
-            : L.T($"{lastMeaningfulLine} (Kod: 0x{exitCode:X8})", $"{lastMeaningfulLine} (Code: 0x{exitCode:X8})");
     }
 }

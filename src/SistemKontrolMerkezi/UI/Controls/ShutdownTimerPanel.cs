@@ -38,18 +38,26 @@ public sealed class ShutdownTimerPanel : UserControl, IBusyModule
         _countdownTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         _countdownTimer.Tick += (_, _) => UpdateCountdownLabel();
 
+        int titleH = _theme.BodyBoldFont.Height + 4;
+        int spinH = Math.Max(26, _theme.BodyFont.Height + 10);
+        int presetH = Math.Max(24, _theme.SmallMonoFont.Height + 10);
+        int btnHeight = Math.Max(26, _theme.BodyFont.Height + 10);
+        int statusH = Math.Max(18, _theme.SmallMonoFont.Height + 4);
+        MinimumSize = new Size(0, titleH + spinH + presetH + btnHeight + statusH + 18);
+
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 5,
             BackColor = Color.Transparent,
             Margin = Padding.Empty
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Başlık
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Süre seçici + kısayollar
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Başlat / İptal
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // Başlık
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // Dk + SpinBox
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // 15 / 30 / 60 / 120
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // Başlat / İptal
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // Durum / geri sayım
 
         root.Controls.Add(new Label
@@ -64,61 +72,73 @@ public sealed class ShutdownTimerPanel : UserControl, IBusyModule
             Margin = new Padding(0, 0, 0, 4)
         }, 0, 0);
 
-        int spinH = Math.Max(24, _theme.BodyFont.Height + 9);
         var timeRow = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             Height = spinH,
-            ColumnCount = 6,
+            MinimumSize = new Size(0, spinH),
+            ColumnCount = 2,
             RowCount = 1,
             BackColor = Color.Transparent,
             Margin = new Padding(0, 0, 0, 4),
             Padding = Padding.Empty
         };
-        timeRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));     // Dk:
-        timeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Math.Max(118, TextRenderer.MeasureText("9999", _theme.BodyBoldFont).Width + 76)));
-        timeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));  // 15
-        timeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));  // 30
-        timeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));  // 60
-        timeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));  // 120
+        timeRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        timeRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         timeRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         timeRow.Controls.Add(new Label
         {
-            Text = L.T("Dk:", "Min:"),
+            Text = L.T("Süre (Dk):", "Minutes:"),
             AutoSize = true,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
             Font = _theme.SmallMonoFont,
             ForeColor = _theme.PhosphorSecondary,
             BackColor = Color.Transparent,
-            Margin = new Padding(0, 0, 4, 0)
+            Margin = new Padding(0, 0, 6, 0)
         }, 0, 0);
 
         _minutesInput = new CogitatorSpinBox(_theme, initialValue: 30, min: 1, max: 1440)
         {
             Dock = DockStyle.Fill,
             Height = spinH,
-            Margin = new Padding(0, 0, 4, 0)
+            Margin = Padding.Empty
         };
         timeRow.Controls.Add(_minutesInput, 1, 0);
+
+        var presetRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Height = presetH,
+            MinimumSize = new Size(0, presetH),
+            ColumnCount = 4,
+            RowCount = 1,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 0, 4),
+            Padding = Padding.Empty
+        };
+        for (int i = 0; i < 4; i++)
+        {
+            presetRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+        }
+        presetRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         int[] presets = [15, 30, 60, 120];
         for (int i = 0; i < presets.Length; i++)
         {
             int presetMinutes = presets[i];
-            var presetBtn = new CogitatorButton(_theme, $"{presetMinutes}")
+            var presetBtn = new CogitatorButton(_theme, $"{presetMinutes} dk")
             {
                 Dock = DockStyle.Fill,
-                Height = spinH,
+                Height = presetH,
                 Font = _theme.SmallMonoFont,
-                Margin = new Padding(0, 0, i == presets.Length - 1 ? 0 : 3, 0)
+                Margin = new Padding(0, 0, i == presets.Length - 1 ? 0 : 4, 0)
             };
             presetBtn.Click += (_, _) => _minutesInput.Value = presetMinutes;
-            timeRow.Controls.Add(presetBtn, i + 2, 0);
+            presetRow.Controls.Add(presetBtn, i, 0);
         }
 
-        int btnHeight = Math.Max(26, _theme.BodyFont.Height + 10);
         var actionRow = new TableLayoutPanel
         {
             AutoSize = true,
@@ -129,8 +149,8 @@ public sealed class ShutdownTimerPanel : UserControl, IBusyModule
             BackColor = Color.Transparent,
             Margin = new Padding(0, 0, 0, 3)
         };
-        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58f));
-        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
+        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62f));
+        actionRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38f));
         actionRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         _scheduleButton = new CogitatorButton(_theme, L.T("Kapatmayı Başlat", "Start Shutdown"))
@@ -169,8 +189,9 @@ public sealed class ShutdownTimerPanel : UserControl, IBusyModule
         };
 
         root.Controls.Add(timeRow, 0, 1);
-        root.Controls.Add(actionRow, 0, 2);
-        root.Controls.Add(_statusLabel, 0, 3);
+        root.Controls.Add(presetRow, 0, 2);
+        root.Controls.Add(actionRow, 0, 3);
+        root.Controls.Add(_statusLabel, 0, 4);
         Controls.Add(root);
 
         if (_powerService.ScheduledShutdownAt is { } shutdownAt && shutdownAt > DateTimeOffset.UtcNow)

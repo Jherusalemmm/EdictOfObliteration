@@ -18,7 +18,6 @@ public sealed class WindowsUpdatePanel : UserControl
 
     private readonly CogitatorButton _scanButton;
     private readonly Label _summaryLabel;
-    private readonly Label _rebootWarningLabel;
     private readonly CogitatorButton _openSettingsButton;
 
     private readonly CogitatorUpdateList _updateList;
@@ -30,7 +29,8 @@ public sealed class WindowsUpdatePanel : UserControl
 
     private List<WindowsUpdateItem> _updates = [];
     private readonly HashSet<string> _selectedIds = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (string Text, Color Color)> _liveStatuses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Text, Color Color, string Detail)> _liveStatuses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _completedIds = new(StringComparer.OrdinalIgnoreCase);
 
     private bool _isScanning;
 
@@ -68,14 +68,13 @@ public sealed class WindowsUpdatePanel : UserControl
         {
             Dock = DockStyle.Fill,
             Height = barHeight,
-            ColumnCount = 4,
+            ColumnCount = 3,
             RowCount = 1,
             BackColor = Color.Transparent,
             Margin = new Padding(0, 0, 0, 5)
         };
         topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         topBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         topBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
@@ -102,20 +101,6 @@ public sealed class WindowsUpdatePanel : UserControl
             Margin = new Padding(0, 0, 6, 0)
         };
 
-        _rebootWarningLabel = new Label
-        {
-            Text = L.T("[ Yeniden Başlatma Gerekli ]", "[ Restart Required ]"),
-            AutoSize = true,
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = _theme.SmallMonoFont,
-            ForeColor = _theme.AmberAlert,
-            BackColor = _theme.AmberBannerBack,
-            Padding = new Padding(6, 0, 6, 0),
-            Visible = _taskQueue.IsRebootRequired,
-            Margin = new Padding(0, 1, 6, 1)
-        };
-
         _openSettingsButton = new CogitatorButton(_theme, L.T("Windows Ayarları", "Windows Settings"))
         {
             AutoSize = true,
@@ -134,8 +119,7 @@ public sealed class WindowsUpdatePanel : UserControl
 
         topBar.Controls.Add(_scanButton, 0, 0);
         topBar.Controls.Add(_summaryLabel, 1, 0);
-        topBar.Controls.Add(_rebootWarningLabel, 2, 0);
-        topBar.Controls.Add(_openSettingsButton, 3, 0);
+        topBar.Controls.Add(_openSettingsButton, 2, 0);
 
         // Satır 1: Özel koyu kaydırma çubuklu güncelleme tablosu
         _updateList = new CogitatorUpdateList(_theme)
@@ -201,7 +185,7 @@ public sealed class WindowsUpdatePanel : UserControl
             Enabled = false,
             Margin = Padding.Empty
         };
-        _enqueueAllButton.Click += (_, _) => EnqueueUpdates(_updates);
+        _enqueueAllButton.Click += (_, _) => EnqueueUpdates(_updates.Where(u => !_completedIds.Contains(u.UpdateId)).ToList());
 
         actionRow.Controls.Add(_selectAllButton, 0, 0);
         actionRow.Controls.Add(_clearButton, 1, 0);
@@ -212,31 +196,6 @@ public sealed class WindowsUpdatePanel : UserControl
         root.Controls.Add(_updateList, 0, 1);
         root.Controls.Add(actionRow, 0, 2);
         Controls.Add(root);
-
-        _taskQueue.RebootRequiredChanged += OnRebootRequiredChanged;
-    }
-
-    private void OnRebootRequiredChanged(bool required)
-    {
-        if (IsDisposed)
-        {
-            return;
-        }
-
-        if (InvokeRequired)
-        {
-            try
-            {
-                BeginInvoke(() => OnRebootRequiredChanged(required));
-            }
-            catch
-            {
-                // Form kapanıyorsa yoksayılır.
-            }
-            return;
-        }
-
-        _rebootWarningLabel.Visible = required;
     }
 
     private async Task ScanUpdatesAsync()
@@ -248,6 +207,8 @@ public sealed class WindowsUpdatePanel : UserControl
 
         _isScanning = true;
         _scanButton.Enabled = false;
+        _scanButton.ButtonText = L.T("Taranıyor...", "Scanning...");
+        UpdateButtons();
         _summaryLabel.ForeColor = _theme.AmberAlert;
         _summaryLabel.Text = L.T("Windows Update Agent (WUA) ile eksik güncellemeler taranıyor...", "Scanning for missing updates via Windows Update Agent (WUA)...");
 
@@ -261,9 +222,17 @@ public sealed class WindowsUpdatePanel : UserControl
 
             _updates = found.ToList();
             _selectedIds.Clear();
-            _liveStatuses.Clear();
+            _completedIds.Clear();
+            var idSet = _updates.Select(u => u.UpdateId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var staleKey in _liveStatuses.Keys.Where(k =>
+                         !idSet.Contains(k)
+                         || (_liveStatuses[k].Text != L.T("Sırada", "Queued")
+                             && _liveStatuses[k].Text != L.T("İşleniyor...", "Running..."))).ToList())
+            {
+                _liveStatuses.Remove(staleKey);
+            }
             RefreshListView();
-            AvailableCountChanged?.Invoke(found.Count);
+            AvailableCountChanged?.Invoke(GetRemainingCount());
 
             _summaryLabel.ForeColor = found.Count > 0 ? _theme.PhosphorPrimary : _theme.PhosphorSecondary;
             _summaryLabel.Text = found.Count > 0
@@ -278,6 +247,7 @@ public sealed class WindowsUpdatePanel : UserControl
                 _summaryLabel.ForeColor = _theme.CrimsonBright;
                 _summaryLabel.Text = L.T($"Tarama başarısız: {ex.Message}", $"Scan failed: {ex.Message}");
                 _taskQueue.PublishLog(L.T($"[Hata] Windows Update taraması: {ex.Message}", $"[Error] Windows Update scan: {ex.Message}"));
+                StatusMessageChanged?.Invoke(L.T($"Windows Update taraması başarısız: {ex.Message}", $"Windows Update scan failed: {ex.Message}"));
             }
         }
         finally
@@ -285,6 +255,7 @@ public sealed class WindowsUpdatePanel : UserControl
             if (!IsDisposed)
             {
                 _isScanning = false;
+                _scanButton.ButtonText = L.T("Güncellemeleri Tara", "Check Updates");
                 _scanButton.Enabled = true;
                 UpdateButtons();
             }
@@ -350,11 +321,6 @@ public sealed class WindowsUpdatePanel : UserControl
             return;
         }
 
-        if (rebootRequired)
-        {
-            _rebootWarningLabel.Visible = true;
-        }
-
         Color col = status switch
         {
             QueueJobStatus.Queued => _theme.AmberAlert,
@@ -374,9 +340,16 @@ public sealed class WindowsUpdatePanel : UserControl
             _ => detail
         };
 
-        _liveStatuses[updateId] = (shortText, col);
+        _liveStatuses[updateId] = (shortText, col, detail);
+        if (status == QueueJobStatus.Completed && _completedIds.Add(updateId))
+        {
+            _selectedIds.Remove(updateId);
+            AvailableCountChanged?.Invoke(GetRemainingCount());
+        }
         RefreshListView();
     }
+
+    private int GetRemainingCount() => _updates.Count(u => !_completedIds.Contains(u.UpdateId));
 
     private void OnRowCheckToggled(WindowsUpdateItem item, bool isChecked)
     {
@@ -398,7 +371,10 @@ public sealed class WindowsUpdatePanel : UserControl
         {
             foreach (var u in _updates)
             {
-                _selectedIds.Add(u.UpdateId);
+                if (!_completedIds.Contains(u.UpdateId))
+                {
+                    _selectedIds.Add(u.UpdateId);
+                }
             }
         }
         RefreshListView();
@@ -408,11 +384,11 @@ public sealed class WindowsUpdatePanel : UserControl
     {
         var rows = _updates.Select(u =>
         {
-            var (statusText, statusCol) = _liveStatuses.TryGetValue(u.UpdateId, out var st)
+            var (statusText, statusCol, detail) = _liveStatuses.TryGetValue(u.UpdateId, out var st)
                 ? st
-                : (u.IsDownloaded ? L.T("İndirildi", "Downloaded") : L.T("Hazır", "Ready"), _theme.PhosphorReadableMuted);
+                : (u.IsDownloaded ? L.T("İndirildi", "Downloaded") : L.T("Hazır", "Ready"), _theme.PhosphorReadableMuted, string.Empty);
 
-            return new UpdateListRow(u, _selectedIds.Contains(u.UpdateId), statusText, statusCol);
+            return new UpdateListRow(u, _selectedIds.Contains(u.UpdateId), statusText, statusCol, detail);
         }).ToList();
 
         _updateList.SetRows(rows);
@@ -423,24 +399,16 @@ public sealed class WindowsUpdatePanel : UserControl
     {
         int selectedCount = _selectedIds.Count;
         _enqueueSelectedButton.ButtonText = L.T($"Seçilenleri Sıraya Ekle ({selectedCount})", $"Queue Selected ({selectedCount})");
-        _enqueueSelectedButton.Enabled = selectedCount > 0;
-        _enqueueAllButton.Enabled = !_isScanning && _updates.Count > 0;
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-        {
-            _taskQueue.RebootRequiredChanged -= OnRebootRequiredChanged;
-        }
-        base.Dispose(disposing);
+        _enqueueSelectedButton.Enabled = !_isScanning && selectedCount > 0;
+        _enqueueAllButton.Enabled = !_isScanning && GetRemainingCount() > 0;
     }
 
     private sealed record UpdateListRow(
         WindowsUpdateItem Update,
         bool IsChecked,
         string StatusText,
-        Color StatusColor);
+        Color StatusColor,
+        string StatusDetail);
 
     private sealed class CogitatorUpdateList : CogitatorRowList<UpdateListRow>
     {
@@ -459,9 +427,13 @@ public sealed class WindowsUpdatePanel : UserControl
         }
 
         protected override string GetRowToolTip(UpdateListRow row) =>
-            L.T(
-                $"{row.Update.Title}\nKB: {row.Update.KbArticle} • Boyut: {row.Update.FormattedSize}",
-                $"{row.Update.Title}\nKB: {row.Update.KbArticle} • Size: {row.Update.FormattedSize}");
+            string.IsNullOrWhiteSpace(row.StatusDetail)
+                ? L.T(
+                    $"{row.Update.Title}\nKB: {row.Update.KbArticle} • Boyut: {row.Update.FormattedSize}\nDurum: {row.StatusText}",
+                    $"{row.Update.Title}\nKB: {row.Update.KbArticle} • Size: {row.Update.FormattedSize}\nStatus: {row.StatusText}")
+                : L.T(
+                    $"{row.Update.Title}\nKB: {row.Update.KbArticle} • Boyut: {row.Update.FormattedSize}\nDurum: {row.StatusText}\nAyrıntı: {row.StatusDetail}",
+                    $"{row.Update.Title}\nKB: {row.Update.KbArticle} • Size: {row.Update.FormattedSize}\nStatus: {row.StatusText}\nDetail: {row.StatusDetail}");
 
         protected override void DrawContent(Graphics g, Rectangle bounds, int contentW)
         {
@@ -471,23 +443,18 @@ public sealed class WindowsUpdatePanel : UserControl
             }
 
             int checkW = Math.Max(34, _theme.SmallMonoFont.Height * 2 + 8);
-            int kbW = Math.Max(96, (int)(contentW * 0.16));
-            int sizeW = Math.Max(78, (int)(contentW * 0.13));
-            int statusW = Math.Max(92, (int)(contentW * 0.16));
-            int titleW = Math.Max(80, contentW - checkW - kbW - sizeW - statusW - 14);
+            var cols = Compute5Columns(
+                contentW,
+                checkW,
+                Math.Max(92, (int)(contentW * 0.16)),
+                Math.Max(76, (int)(contentW * 0.13)),
+                Math.Max(90, (int)(contentW * 0.16)));
 
-            int x0 = 6;
-            int x1 = x0 + checkW;
-            int x2 = x1 + titleW;
-            int x3 = x2 + kbW;
-            int x4 = x3 + sizeW;
-            statusW = Math.Max(40, contentW - x4 - 2);
-
-            DrawCellText(g, L.T("Seç", "Sel"), new Rectangle(x0, 1, checkW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("Güncelleme Başlığı", "Update Title"), new Rectangle(x1, 1, titleW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("KB No", "KB ID"), new Rectangle(x2, 1, kbW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("Boyut", "Size"), new Rectangle(x3, 1, sizeW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
-            DrawCellText(g, L.T("Durum", "Status"), new Rectangle(x4, 1, statusW, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Seç", "Sel"), new Rectangle(cols.X0, 1, cols.W0, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Güncelleme Başlığı", "Update Title"), new Rectangle(cols.X1, 1, cols.W1, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("KB No", "KB ID"), new Rectangle(cols.X2, 1, cols.W2, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Boyut", "Size"), new Rectangle(cols.X3, 1, cols.W3, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Durum", "Status"), new Rectangle(cols.X4, 1, cols.W4, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
 
             using (var sep = new Pen(_theme.BrassDark, 1f))
             {
@@ -532,11 +499,11 @@ public sealed class WindowsUpdatePanel : UserControl
                         g.DrawLine(linePen, 1, rowRect.Bottom - 1, contentW, rowRect.Bottom - 1);
                     }
 
-                    DrawCellText(g, row.IsChecked ? "[✓]" : "[ ]", new Rectangle(x0, y, checkW, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorDim, _theme.SmallMonoFont);
-                    DrawCellText(g, row.Update.Title, new Rectangle(x1, y, titleW - 4, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorSecondary, _theme.SmallMonoFont);
-                    DrawCellText(g, row.Update.KbArticle, new Rectangle(x2, y, kbW - 4, _rowHeight), _theme.BrassBright, _theme.SmallMonoFont);
-                    DrawCellText(g, row.Update.FormattedSize, new Rectangle(x3, y, sizeW - 4, _rowHeight), _theme.PhosphorReadableMuted, _theme.SmallMonoFont);
-                    DrawCellText(g, row.StatusText, new Rectangle(x4, y, statusW - 4, _rowHeight), row.StatusColor, _theme.SmallMonoFont);
+                    DrawCellText(g, row.IsChecked ? "[✓]" : "[ ]", new Rectangle(cols.X0, y, cols.W0, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorDim, _theme.SmallMonoFont);
+                    DrawCellText(g, row.Update.Title, new Rectangle(cols.X1, y, cols.W1, _rowHeight), row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorSecondary, _theme.SmallMonoFont);
+                    DrawCellText(g, row.Update.KbArticle, new Rectangle(cols.X2, y, cols.W2, _rowHeight), _theme.BrassBright, _theme.SmallMonoFont);
+                    DrawCellText(g, row.Update.FormattedSize, new Rectangle(cols.X3, y, cols.W3, _rowHeight), _theme.PhosphorReadableMuted, _theme.SmallMonoFont);
+                    DrawCellText(g, row.StatusText, new Rectangle(cols.X4, y, cols.W4, _rowHeight), row.StatusColor, _theme.SmallMonoFont);
                 }
             }
         }

@@ -16,7 +16,7 @@ internal sealed class DownloadFileDialog : Form
         _theme = theme;
         _tips = new HoverToolTip(theme);
         Font = theme.BodyFont;
-        _line = Math.Max(Font.Height, theme.BodyBoldFont.Height) + 13;
+        _line = Math.Max(Font.Height, theme.BodyBoldFont.Height) + 14;
         Text = title;
         BackColor = theme.CrtScreenBack;
         ForeColor = theme.PhosphorPrimary;
@@ -57,7 +57,7 @@ internal sealed class DownloadFileDialog : Form
     {
         var label = new Label
         {
-            Text = text, UseMnemonic = false, ForeColor = _theme.BrassBright,
+            Text = text, UseMnemonic = false, AutoEllipsis = lines == 1, ForeColor = _theme.BrassBright,
             Font = _theme.BodyBoldFont, TextAlign = ContentAlignment.MiddleLeft
         };
         Add(label, lines);

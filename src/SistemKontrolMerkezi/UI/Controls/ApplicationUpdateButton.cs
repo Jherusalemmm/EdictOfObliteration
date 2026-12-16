@@ -48,7 +48,6 @@ internal sealed class ApplicationUpdateButton : UserControl, IBusyModule
         base.OnHandleCreated(e);
         if (!_startupCheckAttempted && ApplicationUpdateService.IsConfigured())
         {
-            _startupCheckAttempted = true;
             _ = CheckSilentlyOnStartupAsync();
         }
     }
@@ -57,6 +56,13 @@ internal sealed class ApplicationUpdateButton : UserControl, IBusyModule
         ? L.T($"Güncelleme: v{rel.Version.ToString(3)}", $"Update: v{rel.Version.ToString(3)}")
         : L.T("Uygulamayı güncelle", "Update application");
 
+    private void SetButtonTextAndRelayout(string text)
+    {
+        if (_button.ButtonText == text) return;
+        _button.ButtonText = text;
+        Parent?.PerformLayout();
+    }
+
     private async Task CheckSilentlyOnStartupAsync()
     {
         try
@@ -64,6 +70,10 @@ internal sealed class ApplicationUpdateButton : UserControl, IBusyModule
             CancellationToken token = _lifetime.Token;
             using var service = new ApplicationUpdateService();
             var release = await service.CheckAsync(token);
+            if (!token.IsCancellationRequested)
+            {
+                _startupCheckAttempted = true;
+            }
             if (release is null || IsDisposed || token.IsCancellationRequested)
             {
                 return;
@@ -75,7 +85,7 @@ internal sealed class ApplicationUpdateButton : UserControl, IBusyModule
                 BeginInvoke(() =>
                 {
                     if (IsDisposed || _running) return;
-                    _button.ButtonText = GetIdleButtonText();
+                    SetButtonTextAndRelayout(GetIdleButtonText());
                     _button.BorderColorOverride = _theme.AmberAlert;
                 });
             }
@@ -95,23 +105,21 @@ internal sealed class ApplicationUpdateButton : UserControl, IBusyModule
         using var service = new ApplicationUpdateService();
         try
         {
-            ApplicationRelease? release = _cachedRelease;
+            SetButtonTextAndRelayout(L.T("Kontrol ediliyor…", "Checking…"));
+            var release = await service.CheckAsync(token);
+            if (IsDisposed || token.IsCancellationRequested) return;
             if (release is null)
             {
-                _button.ButtonText = L.T("Kontrol ediliyor…", "Checking…");
-                release = await service.CheckAsync(token);
-                if (IsDisposed || token.IsCancellationRequested) return;
-                if (release is null)
-                {
-                    MessageBox.Show(this,
-                        L.T("Güncel sürümü kullanıyorsunuz.", "You are using the latest version."),
-                        L.T("Güncelleme Kontrolü", "Update Check"),
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
-                    return;
-                }
-                _cachedRelease = release;
+                _cachedRelease = null;
+                _button.BorderColorOverride = null;
+                MessageBox.Show(this,
+                    L.T("Güncel sürümü kullanıyorsunuz.", "You are using the latest version."),
+                    L.T("Güncelleme Kontrolü", "Update Check"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
             }
+            _cachedRelease = release;
 
             using var dialog = new ApplicationUpdateDialog(this, _theme, release, service, token);
             dialog.ShowDialog(this);
@@ -120,7 +128,11 @@ internal sealed class ApplicationUpdateButton : UserControl, IBusyModule
         {
             if (!IsDisposed && !token.IsCancellationRequested)
             {
-                MessageBox.Show(this, L.T("Bağlantı zaman aşımına uğradı.", "The connection timed out."));
+                MessageBox.Show(this,
+                    L.T("Bağlantı zaman aşımına uğradı.", "The connection timed out."),
+                    L.T("Güncelleme Kontrolü", "Update Check"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
             }
         }
         catch (Exception ex)
@@ -136,11 +148,8 @@ internal sealed class ApplicationUpdateButton : UserControl, IBusyModule
             if (!IsDisposed)
             {
                 _button.Enabled = true;
-                _button.ButtonText = GetIdleButtonText();
-                if (_cachedRelease is not null)
-                {
-                    _button.BorderColorOverride = _theme.AmberAlert;
-                }
+                SetButtonTextAndRelayout(GetIdleButtonText());
+                _button.BorderColorOverride = _cachedRelease is not null ? _theme.AmberAlert : null;
             }
         }
     }

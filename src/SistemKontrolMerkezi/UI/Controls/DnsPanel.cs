@@ -72,30 +72,29 @@ public sealed class DnsPanel : UserControl, IBusyModule
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 5,
+            RowCount = 6,
             BackColor = Color.Transparent
         };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Bölüm başlığı + Yenile
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Bağdaştırıcı seçici
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // 4 Hazır DNS butonu
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // DNS sağlayıcısı ve adresleri
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // İşlem durumu
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // Bölüm başlığı + Yenile
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // Hız Testi + Ağ Sıfırla
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // Bağdaştırıcı seçici
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // 2x2 Hazır DNS butonları
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // DNS sağlayıcısı ve adresleri
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // İşlem durumu
 
-        // Satır 0: Bölüm başlığı + Hız Testi + Ağ Sıfırla + Yenile
+        // Satır 0: Bölüm başlığı + Yenile
         var headerRow = new TableLayoutPanel
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Dock = DockStyle.Fill,
-            ColumnCount = 4,
+            ColumnCount = 2,
             RowCount = 1,
             BackColor = Color.Transparent,
             Margin = new Padding(0, 0, 0, 4)
         };
         headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         headerRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
@@ -112,43 +111,59 @@ public sealed class DnsPanel : UserControl, IBusyModule
             Margin = Padding.Empty
         }, 0, 0);
 
-        _benchmarkButton = new CogitatorButton(_theme, L.T("Hız Testi", "DNS Speed"))
+        _refreshButton = new CogitatorButton(_theme, "↻")
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(28, 0),
+            Margin = Padding.Empty
+        };
+        _refreshButton.Click += async (_, _) => await LoadAdaptersAsync(preserveSelection: true);
+        _toolTip.SetToolTip(_refreshButton, L.T("Ağ bağdaştırıcılarını ve DNS profillerini yenile", "Refresh network adapters and DNS presets"));
+        headerRow.Controls.Add(_refreshButton, 1, 0);
+
+        // Satır 1: Hız Testi + Ağ Sıfırla (50/50 ferah düğmeler)
+        int actionH = Math.Max(24, _theme.BodyFont.Height + 9);
+        var actionsRow = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            Height = actionH,
+            MinimumSize = new Size(0, actionH),
+            ColumnCount = 2,
+            RowCount = 1,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 0, 4)
+        };
+        actionsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        actionsRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+        actionsRow.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+        _benchmarkButton = new CogitatorButton(_theme, L.T("Hız Testi", "DNS Speed"))
+        {
+            Dock = DockStyle.Fill,
+            Height = actionH,
             BorderColorOverride = _theme.BrassBright,
-            Margin = new Padding(4, 0, 4, 0)
+            Margin = new Padding(0, 0, 3, 0)
         };
         _benchmarkButton.Click += async (_, _) => await RunDnsBenchmarkAsync();
-        headerRow.Controls.Add(_benchmarkButton, 1, 0);
+        actionsRow.Controls.Add(_benchmarkButton, 0, 0);
 
         _resetNetworkButton = new CogitatorButton(_theme, L.T("Ağ Sıfırla", "Reset Net"))
         {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Dock = DockStyle.Fill,
+            Height = actionH,
             BorderColorOverride = _theme.AmberAlert,
             HoverFillOverride = _theme.AmberAlert,
             HoverTextOverride = _theme.ButtonHoverText,
             ForeColor = _theme.AmberAlert,
             Enabled = _maintenanceService is not null && _taskQueue is not null,
-            Margin = new Padding(0, 0, 4, 0)
+            Margin = new Padding(3, 0, 0, 0)
         };
         _resetNetworkButton.Click += (_, _) => RequestNetworkReset();
         _toolTip.SetToolTip(_resetNetworkButton, L.T(
             "Winsock, TCP/IP yığınını ve DNS önbelleğini sıfırlar (onay gerektirir)",
             "Resets Winsock, TCP/IP stack, and DNS cache (confirmation required)"));
-        headerRow.Controls.Add(_resetNetworkButton, 2, 0);
-
-        _refreshButton = new CogitatorButton(_theme, "↻")
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(26, 0),
-            Margin = Padding.Empty
-        };
-        _refreshButton.Click += async (_, _) => await LoadAdaptersAsync(preserveSelection: true);
-        _toolTip.SetToolTip(_refreshButton, L.T("Ağ bağdaştırıcılarını ve DNS profillerini yenile", "Refresh network adapters and DNS presets"));
-        headerRow.Controls.Add(_refreshButton, 3, 0);
+        actionsRow.Controls.Add(_resetNetworkButton, 1, 0);
 
         // Satır 1: Ağ bağdaştırıcısı seçici
         _connectionRow = new TableLayoutPanel
@@ -232,11 +247,16 @@ public sealed class DnsPanel : UserControl, IBusyModule
         _statusLabel.TextChanged += (_, _) => _statusLabel.Visible = _statusLabel.Text.Length > 0;
 
         root.Controls.Add(headerRow, 0, 0);
-        root.Controls.Add(_connectionRow, 0, 1);
-        root.Controls.Add(_buttonsGrid, 0, 2);
-        root.Controls.Add(_dnsSummaryLabel, 0, 3);
-        root.Controls.Add(_statusLabel, 0, 4);
+        root.Controls.Add(actionsRow, 0, 1);
+        root.Controls.Add(_connectionRow, 0, 2);
+        root.Controls.Add(_buttonsGrid, 0, 3);
+        root.Controls.Add(_dnsSummaryLabel, 0, 4);
+        root.Controls.Add(_statusLabel, 0, 5);
         Controls.Add(root);
+
+        _connectionRow.VisibleChanged += (_, _) => UpdateMinimumHeight();
+        _statusLabel.VisibleChanged += (_, _) => UpdateMinimumHeight();
+        UpdateMinimumHeight();
 
         HandleCreated += async (_, _) =>
         {
@@ -779,27 +799,47 @@ public sealed class DnsPanel : UserControl, IBusyModule
         _buttonsGrid.SuspendLayout();
         UiTextHelpers.DisposeChildren(_buttonsGrid);
         _buttonsGrid.ColumnStyles.Clear();
+        _buttonsGrid.RowStyles.Clear();
         _presetButtons.Clear();
 
         int count = Math.Max(1, presets.Count);
-        _buttonsGrid.ColumnCount = count;
+        int cols = count == 1 ? 1 : 2;
+        int rows = (int)Math.Ceiling(count / (double)cols);
+        int btnHeight = Math.Max(40, (_theme.BodyBoldFont.Height * 2) + 12);
+
+        _buttonsGrid.ColumnCount = cols;
+        _buttonsGrid.RowCount = rows;
+        for (int c = 0; c < cols; c++)
+        {
+            _buttonsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / cols));
+        }
+        for (int r = 0; r < rows; r++)
+        {
+            _buttonsGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, btnHeight + (r == rows - 1 ? 0 : 4)));
+        }
 
         for (int i = 0; i < presets.Count; i++)
         {
             var preset = presets[i];
-            _buttonsGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / count));
+            int col = i % cols;
+            int row = i / cols;
 
             var btn = new CogitatorButton(_theme, FormatDefaultPresetLabel(preset))
             {
                 Dock = DockStyle.Fill,
-                Margin = new Padding(i == 0 ? 0 : 3, 0, i == presets.Count - 1 ? 0 : 3, 0)
+                Height = btnHeight,
+                MinimumSize = new Size(0, btnHeight),
+                Margin = new Padding(col == 0 ? 0 : 3, 0, col == cols - 1 ? 0 : 3, row == rows - 1 ? 0 : 4)
             };
             btn.Click += async (_, _) => await ApplyPresetAsync(preset);
             _toolTip.SetToolTip(btn, BuildPresetTooltip(preset, null));
 
             _presetButtons.Add((preset, btn));
-            _buttonsGrid.Controls.Add(btn, i, 0);
+            _buttonsGrid.Controls.Add(btn, col, row);
         }
+
+        int gridHeight = (rows * btnHeight) + (Math.Max(0, rows - 1) * 4);
+        _buttonsGrid.MinimumSize = new Size(0, gridHeight);
 
         string names = FormatPresetNames(presets);
         _toolTip.SetToolTip(_benchmarkButton, L.T(
@@ -807,6 +847,23 @@ public sealed class DnsPanel : UserControl, IBusyModule
             $"Measures DNS latency and recommends the fastest preset (UDP:53 / ICMP).\n{names}"));
 
         _buttonsGrid.ResumeLayout();
+        UpdateMinimumHeight();
+    }
+
+    private void UpdateMinimumHeight()
+    {
+        int headerH = Math.Max(26, _theme.BodyFont.Height + 10);
+        int actionH = Math.Max(24, _theme.BodyFont.Height + 9);
+        int connH = (_connectionRow?.Visible ?? true) ? Math.Max(28, _theme.BodyFont.Height + 14) : 0;
+        int gridH = Math.Max(44, _buttonsGrid.MinimumSize.Height);
+        int summaryH = Math.Max(18, _theme.SmallMonoFont.Height + 4);
+        int statusH = (_statusLabel?.Visible ?? false) ? Math.Max(18, _theme.SmallMonoFont.Height + 4) : 0;
+
+        int minTotal = headerH + actionH + connH + gridH + summaryH + statusH + 20;
+        if (MinimumSize.Height != minTotal)
+        {
+            MinimumSize = new Size(0, minTotal);
+        }
     }
 
     private void RequestNetworkReset()

@@ -13,11 +13,13 @@ public sealed class PowerPlansPanel : UserControl
     private readonly IPowerService _powerService;
 
     private readonly CogitatorButton _refreshButton;
+    private readonly TableLayoutPanel _root;
     private readonly FlowLayoutPanel _plansFlow;
     private readonly Label _statusLabel;
 
     private bool _isBusy;
     private bool _initialLoaded;
+    private bool _updatingMinHeight;
 
     public event Action<string>? StatusMessageChanged;
 
@@ -31,7 +33,7 @@ public sealed class PowerPlansPanel : UserControl
         ForeColor = _theme.PhosphorPrimary;
         Font = _theme.BodyFont;
 
-        var root = new TableLayoutPanel
+        _root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
@@ -39,10 +41,10 @@ public sealed class PowerPlansPanel : UserControl
             BackColor = Color.Transparent,
             Margin = Padding.Empty
         };
-        root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // Başlık + Yenile
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // Güç planları butonları
-        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));     // Aktif plan bilgisi
+        _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Başlık + Yenile
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Güç planları butonları (gerçek akış yüksekliği)
+        _root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Aktif plan bilgisi
 
         var headerRow = new TableLayoutPanel
         {
@@ -82,7 +84,9 @@ public sealed class PowerPlansPanel : UserControl
 
         _plansFlow = new FlowLayoutPanel
         {
-            Dock = DockStyle.Fill,
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             AutoScroll = false,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = true,
@@ -104,10 +108,14 @@ public sealed class PowerPlansPanel : UserControl
             Margin = new Padding(0, 1, 0, 0)
         };
 
-        root.Controls.Add(headerRow, 0, 0);
-        root.Controls.Add(_plansFlow, 0, 1);
-        root.Controls.Add(_statusLabel, 0, 2);
-        Controls.Add(root);
+        _root.Controls.Add(headerRow, 0, 0);
+        _root.Controls.Add(_plansFlow, 0, 1);
+        _root.Controls.Add(_statusLabel, 0, 2);
+        Controls.Add(_root);
+
+        _plansFlow.SizeChanged += (_, _) => UpdateFlowMinimumHeight();
+        SizeChanged += (_, _) => UpdateFlowMinimumHeight();
+        UpdateFlowMinimumHeight();
 
         HandleCreated += async (_, _) =>
         {
@@ -118,6 +126,34 @@ public sealed class PowerPlansPanel : UserControl
             _initialLoaded = true;
             await LoadPowerPlansAsync();
         };
+
+        _powerService.PowerPlansChanged += OnPowerPlansChanged;
+    }
+
+    private void OnPowerPlansChanged()
+    {
+        if (IsDisposed || Disposing || !IsHandleCreated)
+        {
+            return;
+        }
+
+        try
+        {
+            BeginInvoke(async () => await LoadPowerPlansAsync());
+        }
+        catch
+        {
+            // Form kapanıyorsa yoksayılır.
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _powerService.PowerPlansChanged -= OnPowerPlansChanged;
+        }
+        base.Dispose(disposing);
     }
 
     private async Task LoadPowerPlansAsync()
@@ -158,6 +194,12 @@ public sealed class PowerPlansPanel : UserControl
         }
     }
 
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        UpdateFlowMinimumHeight(notifyParent: false);
+        base.OnLayout(e);
+    }
+
     private void RenderPowerPlans(IReadOnlyList<PowerPlanInfo> plans)
     {
         _plansFlow.SuspendLayout();
@@ -195,11 +237,71 @@ public sealed class PowerPlansPanel : UserControl
         }
 
         _plansFlow.ResumeLayout();
+        UpdateFlowMinimumHeight();
 
         _statusLabel.ForeColor = _theme.PhosphorSecondary;
         _statusLabel.Text = activePlan is not null
             ? L.T($"Aktif plan: {activePlan.Name}", $"Active plan: {activePlan.Name}")
             : L.T($"{plans.Count} güç planı listelendi.", $"{plans.Count} power plans listed.");
+    }
+
+    internal int UpdateMinimumHeightForWidth(int availableWidth)
+    {
+        UpdateFlowMinimumHeight(notifyParent: false, overrideWidth: availableWidth);
+        return MinimumSize.Height;
+    }
+
+    private void UpdateFlowMinimumHeight(bool notifyParent = true, int? overrideWidth = null)
+    {
+        if (_updatingMinHeight || _plansFlow is null || _root is null)
+        {
+            return;
+        }
+
+        _updatingMinHeight = true;
+        try
+        {
+            int flowW = overrideWidth is > 0
+                ? overrideWidth.Value
+                : (ClientSize.Width > 0 ? ClientSize.Width : (_plansFlow.ClientSize.Width > 0 ? _plansFlow.ClientSize.Width : Width));
+            int availW = Math.Max(180, flowW);
+            int rowH = Math.Max(26, _theme.BodyFont.Height + 10);
+
+            bool widthChanged = _plansFlow.MaximumSize.Width != availW;
+            if (widthChanged)
+            {
+                _plansFlow.MaximumSize = new Size(availW, 0);
+            }
+
+            int flowPrefH = _plansFlow.Controls.Count > 0
+                ? _plansFlow.GetPreferredSize(new Size(availW, 0)).Height
+                : (rowH + 6);
+            int minFlowH = Math.Max(rowH + 10, flowPrefH + _plansFlow.Margin.Vertical);
+
+            int headerH = Math.Max(28, _theme.BodyFont.Height + 14);
+            int statusH = Math.Max(18, _theme.SmallMonoFont.Height + 6);
+            int rootPrefH = _root.GetPreferredSize(new Size(availW, 0)).Height;
+            int minTotal = Math.Max(headerH + minFlowH + statusH + 8, rootPrefH + 4);
+            bool minChanged = MinimumSize.Height != minTotal;
+            if (minChanged)
+            {
+                MinimumSize = new Size(0, minTotal);
+            }
+
+            if (widthChanged && _root.IsHandleCreated)
+            {
+                _root.PerformLayout();
+            }
+
+            if ((widthChanged || minChanged) && notifyParent && _root.IsHandleCreated)
+            {
+                Parent?.PerformLayout();
+            }
+        }
+        finally
+        {
+            _updatingMinHeight = false;
+        }
     }
 
     private async Task ActivatePowerPlanAsync(PowerPlanInfo plan)

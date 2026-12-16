@@ -138,6 +138,14 @@ public sealed class WingetAppsPanel : UserControl
             Font = _theme.BodyFont,
             BorderStyle = BorderStyle.None
         };
+        searchFrame.SizeChanged += (_, _) =>
+        {
+            int top = Math.Max(2, (searchFrame.ClientSize.Height - _searchBox.Font.Height) / 2);
+            if (searchFrame.Padding.Top != top)
+            {
+                searchFrame.Padding = new Padding(7, top, 7, 2);
+            }
+        };
         _searchBox.TextChanged += (_, _) =>
         {
             PopulateCardGrid();
@@ -298,7 +306,11 @@ public sealed class WingetAppsPanel : UserControl
         root.Controls.Add(actionRow, 0, 2);
 
         _catalogRoot = root;
-        _fullAccessView = new WingetFullAccessView(_theme, _wingetService, _taskQueue)
+        _fullAccessView = new WingetFullAccessView(
+            _theme,
+            _wingetService,
+            _taskQueue,
+            id => _allApps.FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase))?.SupportsCustomLocation)
         {
             Dock = DockStyle.Fill,
             Visible = false
@@ -308,6 +320,7 @@ public sealed class WingetAppsPanel : UserControl
             _fullAccessView.Visible = false;
             _catalogRoot.Visible = true;
         };
+        _fullAccessView.CustomInstallDirectoryChanged += SyncCustomInstallDirectoryFromFullAccess;
         _fullAccessView.StatusMessageChanged += msg => StatusMessageChanged?.Invoke(msg);
 
         Controls.Add(_catalogRoot);
@@ -340,6 +353,7 @@ public sealed class WingetAppsPanel : UserControl
         }
 
         _catalogRoot.Visible = false;
+        _fullAccessView.SetCustomInstallDirectory(_customInstallDirectory);
         _fullAccessView.Visible = true;
         _fullAccessView.BringToFront();
         _fullAccessView.FocusQueryBox();
@@ -377,20 +391,7 @@ public sealed class WingetAppsPanel : UserControl
             return;
         }
 
-        _customInstallDirectory = validDir;
-        string displayTarget = $@"{validDir}\{L.T("<UygulamaAdı>", "<AppName>")}";
-        _locationButton.ButtonText = L.T($"Konum: {CompactFolderLabel(validDir)}", $"Folder: {CompactFolderLabel(validDir)}");
-        _locationButton.BorderColorOverride = _theme.BrassBright;
-        _toolTip.SetToolTip(_locationButton, L.T(
-            $"Kurulum yeri: {displayTarget} (sabit konumlu istisnalar standart yerine kurulur)",
-            $"Install folder: {displayTarget} (fixed-path installers still use default)"));
-        _resetLocationButton.Visible = true;
-
-        RefreshIdleLocationSubtitles();
-        _taskQueue.PublishLog(L.T(
-            $"[Winget] Kurulum yeri seçildi: {displayTarget} (sabit konumlu istisnalar standart yerine kurulur).",
-            $"[Winget] Install folder set: {displayTarget} (fixed-path installers use default)."));
-        StatusMessageChanged?.Invoke(L.T($"Kurulum yeri ayarlandı: {validDir}", $"Install folder set: {validDir}"));
+        ApplyCustomInstallDirectory(validDir, syncFullAccess: true, publishLog: true);
     }
 
     private void ResetInstallDirectory()
@@ -400,28 +401,78 @@ public sealed class WingetAppsPanel : UserControl
             return;
         }
 
-        _customInstallDirectory = null;
-        _locationButton.ButtonText = L.T("Konum", "Folder");
-        _locationButton.BorderColorOverride = null;
-        _toolTip.SetToolTip(_locationButton, L.T("Kurulum yeri: Windows standart konumu (değiştirmek için tıklayın)", "Install folder: Windows default (click to change)"));
-        _resetLocationButton.Visible = false;
-
-        RefreshIdleLocationSubtitles();
-        _taskQueue.PublishLog(L.T("[Winget] Kurulum yeri Windows varsayılan konumuna sıfırlandı.", "[Winget] Install folder reset to Windows default."));
-        StatusMessageChanged?.Invoke(L.T("Kurulum yeri varsayılan konuma döndürüldü.", "Install folder reset to default."));
+        ApplyCustomInstallDirectory(null, syncFullAccess: true, publishLog: true);
     }
 
-    private static string CompactFolderLabel(string path)
+    private void SyncCustomInstallDirectoryFromFullAccess(string? validatedDir)
     {
-        if (path.Length <= 18)
+        if (string.Equals(_customInstallDirectory, validatedDir, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        ApplyCustomInstallDirectory(validatedDir, syncFullAccess: false, publishLog: false);
+    }
+
+    private void ApplyCustomInstallDirectory(string? validDir, bool syncFullAccess, bool publishLog)
+    {
+        _customInstallDirectory = validDir;
+        if (string.IsNullOrWhiteSpace(validDir))
+        {
+            _locationButton.ButtonText = L.T("Konum", "Folder");
+            _locationButton.BorderColorOverride = null;
+            _toolTip.SetToolTip(_locationButton, L.T("Kurulum yeri: Windows standart konumu (değiştirmek için tıklayın)", "Install folder: Windows default (click to change)"));
+            _resetLocationButton.Visible = false;
+
+            RefreshIdleLocationSubtitles();
+            if (publishLog)
+            {
+                _taskQueue.PublishLog(L.T("[Winget] Kurulum yeri Windows varsayılan konumuna sıfırlandı.", "[Winget] Install folder reset to Windows default."));
+                StatusMessageChanged?.Invoke(L.T("Kurulum yeri varsayılan konuma döndürüldü.", "Install folder reset to default."));
+            }
+        }
+        else
+        {
+            string displayTarget = $@"{validDir}\{L.T("<UygulamaAdı>", "<AppName>")}";
+            _locationButton.ButtonText = L.T($"Konum: {CompactFolderLabel(validDir)}", $"Dir: {CompactFolderLabel(validDir)}");
+            _locationButton.BorderColorOverride = _theme.BrassBright;
+            _toolTip.SetToolTip(_locationButton, L.T(
+                $"Kurulum yeri: {displayTarget} (sabit konumlu istisnalar standart yerine kurulur)",
+                $"Install folder: {displayTarget} (fixed-path installers still use default)"));
+            _resetLocationButton.Visible = true;
+
+            RefreshIdleLocationSubtitles();
+            if (publishLog)
+            {
+                _taskQueue.PublishLog(L.T(
+                    $"[Winget] Kurulum yeri seçildi: {displayTarget} (sabit konumlu istisnalar standart yerine kurulur).",
+                    $"[Winget] Install folder set: {displayTarget} (fixed-path installers use default)."));
+                StatusMessageChanged?.Invoke(L.T($"Kurulum yeri ayarlandı: {validDir}", $"Install folder set: {validDir}"));
+            }
+        }
+
+        if (syncFullAccess)
+        {
+            _fullAccessView.SetCustomInstallDirectory(_customInstallDirectory);
+        }
+    }
+
+    internal static string CompactFolderLabel(string path)
+    {
+        if (path.Length <= 11)
         {
             return path;
         }
 
         string root = Path.GetPathRoot(path) ?? string.Empty;
         string leaf = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-        string compact = string.IsNullOrEmpty(leaf) ? path : $@"{root}...\{leaf}";
-        return compact.Length <= 22 ? compact : compact[..19] + "...";
+        if (string.IsNullOrEmpty(leaf))
+        {
+            return path.Length <= 14 ? path : path[..11] + "...";
+        }
+
+        string compact = $@"{root}..\{leaf}";
+        return compact.Length <= 14 ? compact : compact[..11] + "...";
     }
 
     private void RefreshIdleLocationSubtitles()

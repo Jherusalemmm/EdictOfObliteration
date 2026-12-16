@@ -374,13 +374,10 @@ public sealed class MainForm : Form
 
     private (Panel Shutdown, Panel PowerPlans, Panel Disks, Panel Specs, Panel Dns) BuildUnifiedLeftDeck(CogitatorWindowBox leftBox)
     {
-        int shutdownH = Math.Max(104, (_theme.BodyFont.Height * 5) + 29);
-        int powerPlansH = Math.Max(104, (_theme.BodyFont.Height * 5) + 30);
-        int dnsH = Math.Max(130, (_theme.BodyFont.Height * 5) + 56);
         int detailsH = _theme.SmallMonoFont.Height * 6 + 24;
 
-        // Kısa pencerede disk ve donanım satırlarının yüksekliğini koruyarak sol sütunu kaydır.
-        var deck = new TableLayoutPanel
+        Action? syncDeck = null;
+        var deck = new DeckTableLayoutPanel(() => syncDeck?.Invoke())
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
@@ -388,24 +385,66 @@ public sealed class MainForm : Form
             BackColor = Color.Transparent,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
-            MinimumSize = new Size(0, shutdownH + powerPlansH + dnsH + detailsH * 2 + 32)
+            MinimumSize = new Size(0, 140 + 115 + 170 + detailsH * 2 + 32)
         };
         deck.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, shutdownH));   // 1. Kapanma Zamanlayıcı
-        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 8f));          // Ayırıcı
-        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, powerPlansH)); // 2. Güç Planı Değiştirme Aracı
-        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 8f));          // Ayırıcı
-        deck.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));          // 3. Diskler
-        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 8f));          // Ayırıcı
-        deck.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));          // 4. Sistem Bileşenleri (5 satır)
-        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 8f));          // Ayırıcı
-        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, dnsH));        // 5. DNS Seçenekleri (2 satırlı butonlara tam alan)
+        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 120f)); // 1. Kapanma Zamanlayıcı
+        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 8f));   // Ayırıcı
+        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 104f)); // 2. Güç Planı Değiştirme Aracı
+        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 8f));   // Ayırıcı
+        deck.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));   // 3. Diskler
+        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 8f));   // Ayırıcı
+        deck.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));   // 4. Sistem Bileşenleri (5 satır)
+        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 8f));   // Ayırıcı
+        deck.RowStyles.Add(new RowStyle(SizeType.Absolute, 156f)); // 5. DNS Seçenekleri (2x2 butonlara tam alan)
 
-        var shutdownSlot = CreateSectionSlot();
-        var powerPlansSlot = CreateSectionSlot();
-        var disksSlot = CreateSectionSlot();
-        var specsSlot = CreateSectionSlot();
-        var dnsSlot = CreateSectionSlot();
+        var shutdownSlot = CreateSectionSlot(autoSize: true);
+        var powerPlansSlot = CreateSectionSlot(autoSize: true);
+        var disksSlot = CreateSectionSlot(autoSize: false);
+        var specsSlot = CreateSectionSlot(autoSize: false);
+        var dnsSlot = CreateSectionSlot(autoSize: true);
+
+        int SlotMinHeight(Panel slot, int floor, int deckW)
+        {
+            int h = floor;
+            foreach (Control c in slot.Controls)
+            {
+                if (c is Controls.PowerPlansPanel pp && deckW > 0)
+                {
+                    pp.UpdateMinimumHeightForWidth(deckW);
+                }
+                h = Math.Max(h, c.MinimumSize.Height);
+            }
+            if (slot.MinimumSize.Height != h)
+            {
+                slot.MinimumSize = new Size(0, h);
+            }
+            return h;
+        }
+
+        void UpdateDeckMinimumSize()
+        {
+            int deckW = deck.ClientSize.Width > 0 ? deck.ClientSize.Width : deck.Width;
+            int sH = SlotMinHeight(shutdownSlot, 120, deckW);
+            int pH = SlotMinHeight(powerPlansSlot, 104, deckW);
+            int dH = SlotMinHeight(dnsSlot, 156, deckW);
+            if (deck.RowStyles[0].Height != sH) deck.RowStyles[0].Height = sH;
+            if (deck.RowStyles[2].Height != pH) deck.RowStyles[2].Height = pH;
+            if (deck.RowStyles[8].Height != dH) deck.RowStyles[8].Height = dH;
+            int totalMin = sH + pH + dH + (detailsH * 2) + 32;
+            if (deck.MinimumSize.Height != totalMin)
+            {
+                deck.MinimumSize = new Size(0, totalMin);
+            }
+        }
+        syncDeck = UpdateDeckMinimumSize;
+
+        shutdownSlot.Layout += (_, _) => UpdateDeckMinimumSize();
+        powerPlansSlot.Layout += (_, _) => UpdateDeckMinimumSize();
+        dnsSlot.Layout += (_, _) => UpdateDeckMinimumSize();
+        shutdownSlot.SizeChanged += (_, _) => UpdateDeckMinimumSize();
+        powerPlansSlot.SizeChanged += (_, _) => UpdateDeckMinimumSize();
+        dnsSlot.SizeChanged += (_, _) => UpdateDeckMinimumSize();
 
         deck.Controls.Add(shutdownSlot, 0, 0);
         deck.Controls.Add(CreateHorizontalDivider(), 0, 1);
@@ -423,15 +462,42 @@ public sealed class MainForm : Form
         return (shutdownSlot, powerPlansSlot, disksSlot, specsSlot, dnsSlot);
     }
 
-    private Panel CreateSectionSlot()
+    private Panel CreateSectionSlot(bool autoSize)
     {
-        return new Panel
+        var panel = new Panel
         {
+            AutoSize = autoSize,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             Dock = DockStyle.Fill,
             BackColor = _theme.CrtScreenBack,
             Margin = Padding.Empty,
             Padding = Padding.Empty
         };
+        if (autoSize)
+        {
+            void SyncSlotMinSize()
+            {
+                int childMinH = 0;
+                foreach (Control c in panel.Controls)
+                {
+                    childMinH = Math.Max(childMinH, c.MinimumSize.Height);
+                }
+                if (panel.MinimumSize.Height != childMinH)
+                {
+                    panel.MinimumSize = new Size(0, childMinH);
+                }
+            }
+            panel.ControlAdded += (_, e) =>
+            {
+                if (e.Control is not null)
+                {
+                    e.Control.SizeChanged += (_, _) => SyncSlotMinSize();
+                    e.Control.Layout += (_, _) => SyncSlotMinSize();
+                    SyncSlotMinSize();
+                }
+            };
+        }
+        return panel;
     }
 
     private Control CreateHorizontalDivider()
@@ -466,7 +532,8 @@ public sealed class MainForm : Form
         rootGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         // Sağ sütun: üstte 2×4 telemetri barı (100%/125%/150% DPI'da kırpılmayan yükseklik), altta uygulama alanı + sabit log
-        int topBarHeight = Math.Max(118, (_theme.SmallMonoFont.Height * 4) + 60);
+        int minTelemetryHeight = Math.Max(126, ((_theme.SmallMonoFont.Height + _theme.TitleFont.Height) * 2) + 54);
+        int maxTelemetryHeight = Math.Max(minTelemetryHeight + 16, (_theme.BodyFont.Height * 8) + 20);
 
         var rightColumn = new TableLayoutPanel
         {
@@ -477,7 +544,7 @@ public sealed class MainForm : Form
             BackColor = _theme.IronOuter
         };
         rightColumn.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        rightColumn.RowStyles.Add(new RowStyle(SizeType.Absolute, topBarHeight));
+        rightColumn.RowStyles.Add(new RowStyle(SizeType.Absolute, minTelemetryHeight));
         rightColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         AddBoxToCell(rightColumn, _topMetricsBox, 0, 0, new Padding(0, 0, 0, 5));
@@ -485,11 +552,10 @@ public sealed class MainForm : Form
 
         rightColumn.Layout += (_, _) =>
         {
-            int line = Font.Height;
-            int height = Math.Clamp(rightColumn.ClientSize.Height / 6, line * 5 + 12, line * 7 + 13);
+            int height = Math.Clamp(rightColumn.ClientSize.Height / 6, minTelemetryHeight, maxTelemetryHeight);
             // Live resize sırasında her küçük yükseklik değişiminde tabloyu yeniden
             // düzenlememek için telemetri satırını 8 px adımlarla güncelle.
-            height = Math.Clamp((int)Math.Round(height / 8d) * 8, line * 5 + 12, line * 7 + 13);
+            height = Math.Clamp((int)Math.Round(height / 8d) * 8, minTelemetryHeight, maxTelemetryHeight);
             if (rightColumn.RowStyles[0].Height != height)
             {
                 rightColumn.RowStyles[0].Height = height;
@@ -684,6 +750,15 @@ public sealed class MainForm : Form
     /// <summary>
     /// Çerçevesiz pencere için sağ alt köşede metalik yeniden boyutlandırma tutamacı.
     /// </summary>
+    private sealed class DeckTableLayoutPanel(Action beforeLayout) : TableLayoutPanel
+    {
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            beforeLayout();
+            base.OnLayout(levent);
+        }
+    }
+
     private sealed class CogitatorResizeGrip : Control
     {
         private readonly CogitatorTheme _theme;

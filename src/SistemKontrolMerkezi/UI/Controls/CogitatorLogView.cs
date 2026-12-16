@@ -353,7 +353,7 @@ public sealed class CogitatorLogView : UserControl
                     _theme.SmallMonoFont,
                     new Rectangle(Pad, y, Math.Max(10, textW), _lineHeight),
                     col,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
             }
 
             g.Restore(clipState);

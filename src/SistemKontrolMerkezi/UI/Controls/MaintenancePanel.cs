@@ -57,8 +57,7 @@ public sealed class MaintenancePanel : UserControl
         WindowsHealthService windowsHealthService,
         IDiskCleanupService diskCleanupService,
         IDownloadsCleanerService downloadsCleanerService,
-        ITaskQueueService taskQueue,
-        IWindowsUpdateService windowsUpdateService)
+        ITaskQueueService taskQueue)
     {
         _theme = theme;
         _toolTip = new HoverToolTip(theme);
@@ -201,7 +200,7 @@ public sealed class MaintenancePanel : UserControl
             await _downloadsPanel.EnsureInitialScanAsync();
         };
 
-        _toolsPanel = new WindowsToolsPanel(_theme, maintenanceService, _taskQueue, windowsUpdateService)
+        _toolsPanel = new WindowsToolsPanel(_theme, maintenanceService, _taskQueue)
         {
             Dock = DockStyle.Fill,
             Visible = false
@@ -429,9 +428,10 @@ public sealed class MaintenancePanel : UserControl
             return;
         }
 
-        _downloadsTabBtn.ButtonText = totalBytes > 0
+        _downloadsTabBtn.ButtonText = L.T("İndirilenler", "Downloads");
+        _toolTip.SetToolTip(_downloadsTabBtn, totalBytes > 0
             ? L.T($"İndirilenler ({DiskCleanupService.FormatSize(totalBytes)})", $"Downloads ({DiskCleanupService.FormatSize(totalBytes)})")
-            : L.T("İndirilenler", "Downloads");
+            : L.T("İndirilenler klasörü temizleyici", "Downloads folder cleaner"));
     }
 
     // --- Görünüm 2: Alan Açma (Temizlik) İşlemleri (Açıklayıcı Onay Pencereli) ---
@@ -471,9 +471,10 @@ public sealed class MaintenancePanel : UserControl
             long totalBytes = _scannedCategories.Sum(c => c.SizeBytes);
             long totalItems = _scannedCategories.Sum(c => c.ItemCount);
 
-            _cleanupTabBtn.ButtonText = totalBytes > 0
+            _cleanupTabBtn.ButtonText = L.T("Alan Açma", "Disk Cleanup");
+            _toolTip.SetToolTip(_cleanupTabBtn, totalBytes > 0
                 ? L.T($"Alan Açma ({DiskCleanupService.FormatSize(totalBytes)})", $"Disk Cleanup ({DiskCleanupService.FormatSize(totalBytes)})")
-                : L.T("Alan Açma", "Disk Cleanup");
+                : L.T("Geçici dosya ve alan temizleyici", "Temporary file and space cleaner"));
 
             _cleanupTotalLabel.ForeColor = totalBytes > 0 ? _theme.PhosphorPrimary : _theme.PhosphorSecondary;
             _cleanupTotalLabel.Text = L.T(
@@ -947,18 +948,14 @@ public sealed class MaintenancePanel : UserControl
             }
 
             int checkColW = Math.Max(34, _theme.SmallMonoFont.Height * 2 + 10);
-            int statusColW = Math.Max(96, (int)(contentW * 0.17));
-            int sizeColW = Math.Max(82, (int)(contentW * 0.14));
-            int countColW = Math.Max(64, (int)(contentW * 0.10));
-            int xCheck = 6;
-            int fixedTail = checkColW + countColW + sizeColW + statusColW + 18;
-            int nameColW = Math.Max(80, contentW - fixedTail);
-
-            int xName = xCheck + checkColW;
-            int xCount = xName + nameColW + 4;
-            int xSize = xCount + countColW + 4;
-            int xStatus = xSize + sizeColW + 4;
-            statusColW = Math.Max(40, contentW - xStatus - 2);
+            int prefStatusW = Math.Max(96, (int)(contentW * 0.17));
+            int prefSizeW = Math.Max(82, (int)(contentW * 0.14));
+            int prefCountW = Math.Max(64, (int)(contentW * 0.10));
+            var cols = Compute5Columns(contentW, checkColW, prefCountW, prefSizeW, prefStatusW);
+            int xCheck = cols.X0, xName = cols.X1, nameColW = cols.W1;
+            int xCount = cols.X2, countColW = cols.W2;
+            int xSize = cols.X3, sizeColW = cols.W3;
+            int xStatus = cols.X4, statusColW = cols.W4;
 
             var hdrFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             TextRenderer.DrawText(g, L.T("Seç", "Sel"), _theme.SmallMonoFont, new Rectangle(xCheck, 1, checkColW, _headerHeight), _theme.BrassBright, hdrFlags);

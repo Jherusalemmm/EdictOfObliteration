@@ -69,6 +69,7 @@ internal sealed class WingetFullAccessWarningDialog : Form
         var bodyFrame = new CogitatorCrtPanel(theme, enableVignette: false, borderColor: theme.AmberAlert)
         {
             Dock = DockStyle.Fill,
+            AutoScroll = true,
             BackColor = theme.InputSurface,
             Padding = new Padding(12, 10, 12, 10),
             Margin = new Padding(0, 0, 0, 10)
@@ -83,11 +84,21 @@ internal sealed class WingetFullAccessWarningDialog : Form
                 "• This mode lets you search and install packages from the entire public Winget repository beyond the curated 98-app catalog.\n\n" +
                 "• Third-party packages outside the curated catalog have not been individually vetted by Edict of Obliteration. Always verify the Package ID and publisher before installing.\n\n" +
                 "• Safety guardrails still apply: installs strictly use '--exact --source winget' through the central queue; '--force' and hash bypasses are never used."),
-            Dock = DockStyle.Fill,
+            AutoSize = true,
+            MaximumSize = new Size(Math.Max(220, maxTextWidth - 28), 0),
+            Location = Point.Empty,
             Font = theme.BodyFont,
             ForeColor = theme.PhosphorPrimary,
             BackColor = Color.Transparent
         };
+        void SyncBodyWrap()
+        {
+            int wMax = Math.Max(200, bodyFrame.ClientSize.Width - bodyFrame.Padding.Horizontal - 4);
+            if (bodyText.MaximumSize.Width != wMax)
+                bodyText.MaximumSize = new Size(wMax, 0);
+        }
+        bodyFrame.ClientSizeChanged += (_, _) => SyncBodyWrap();
+        bodyFrame.HandleCreated += (_, _) => SyncBodyWrap();
         bodyFrame.Controls.Add(bodyText);
 
         var ackCheck = new CheckBox

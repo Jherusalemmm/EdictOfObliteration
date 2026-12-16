@@ -13,6 +13,10 @@ public sealed partial class PowerService : IPowerService
     private readonly IProcessRunner _processRunner;
     private long _scheduledShutdownUtcTicks;
 
+    public event Action? PowerPlansChanged;
+
+    public void NotifyPowerPlansChanged() => PowerPlansChanged?.Invoke();
+
     public DateTimeOffset? ScheduledShutdownAt
     {
         get

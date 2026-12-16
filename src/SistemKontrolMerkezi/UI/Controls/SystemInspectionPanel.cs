@@ -47,6 +47,7 @@ internal sealed class SystemInspectionPanel : UserControl
             var title = new Label
             {
                 Text = L.T("Güvenlik Özeti", "Security Summary"), AutoSize = false, Dock = DockStyle.Fill,
+                AutoEllipsis = true,
                 TextAlign = ContentAlignment.MiddleLeft, Font = theme.BodyBoldFont, ForeColor = theme.BrassBright,
                 BackColor = Color.Transparent, Margin = Padding.Empty
             };
@@ -161,16 +162,22 @@ internal sealed class SystemInspectionPanel : UserControl
             Text = L.T("Dosya Doğrulama", "File verification"), FormBorderStyle = FormBorderStyle.FixedDialog,
             StartPosition = FormStartPosition.CenterParent, ShowInTaskbar = false, MaximizeBox = false, MinimizeBox = false,
             BackColor = _theme.CrtScreenBack, ForeColor = _theme.PhosphorPrimary, Font = _theme.BodyFont,
-            ClientSize = new Size(Math.Max(380, Font.Height * 30), Font.Height * 9)
+            Padding = new Padding(12),
+            ClientSize = new Size(Math.Max(400, Font.Height * 30), Math.Max(150, Font.Height * 9))
         };
-        var prompt = new Label { Text = L.T("Karşılaştırılacak SHA-256 (boş bırakılabilir):", "Expected SHA-256 (optional):"), ForeColor = _theme.BrassBright, AutoSize = false, Dock = DockStyle.Top, Height = Font.Height * 2, TextAlign = ContentAlignment.MiddleLeft };
+        var prompt = new Label { Text = L.T("Karşılaştırılacak SHA-256 (boş bırakılabilir):", "Expected SHA-256 (optional):"), ForeColor = _theme.BrassBright, AutoSize = false, Dock = DockStyle.Top, Height = Font.Height * 2, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
         var input = new TextBox { Dock = DockStyle.Top, BackColor = _theme.InputSurface, ForeColor = _theme.PhosphorPrimary, BorderStyle = BorderStyle.FixedSingle, MaxLength = 128 };
-        var ok = new CogitatorButton(_theme, L.T("Doğrula", "Verify")) { Dock = DockStyle.Right, Width = Font.Height * 8 };
-        var cancel = new CogitatorButton(_theme, L.T("Vazgeç", "Cancel")) { Dock = DockStyle.Right, Width = Font.Height * 8 };
+        var ok = new CogitatorButton(_theme, L.T("Doğrula", "Verify")) { Dock = DockStyle.Right, Width = Font.Height * 8, Margin = Padding.Empty };
+        var cancel = new CogitatorButton(_theme, L.T("Vazgeç", "Cancel")) { Dock = DockStyle.Right, Width = Font.Height * 8, Margin = new Padding(8, 0, 0, 0) };
         ok.Click += (_, _) => dialog.DialogResult = DialogResult.OK;
         cancel.Click += (_, _) => dialog.DialogResult = DialogResult.Cancel;
-        var buttons = new Panel { Dock = DockStyle.Bottom, Height = Math.Max(40, Font.Height * 2 + 8) };
-        buttons.Controls.Add(cancel); buttons.Controls.Add(ok);
+        var buttons = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = Math.Max(36, Font.Height * 2 + 8), ColumnCount = 3, RowCount = 1, BackColor = Color.Transparent, Padding = new Padding(0, 8, 0, 0) };
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        buttons.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        buttons.Controls.Add(ok, 1, 0);
+        buttons.Controls.Add(cancel, 2, 0);
         dialog.Controls.Add(buttons); dialog.Controls.Add(input); dialog.Controls.Add(prompt);
         return dialog.ShowDialog(this) == DialogResult.OK ? input.Text : null;
     }
@@ -192,15 +199,27 @@ internal sealed class SystemInspectionPanel : UserControl
         protected override void OnRowClick(int index, SystemInspectionItem row, int clicks) { }
         protected override void DrawContent(Graphics g, Rectangle bounds, int contentW)
         {
+            using (var hdrBg = new SolidBrush(_theme.CrtPanelBack))
+            {
+                g.FillRectangle(hdrBg, 1, 1, bounds.Width - 2, _headerHeight);
+            }
+
+            var cols = Compute2Columns(contentW);
+            DrawCellText(g, L.T("Bileşen", "Item"), new Rectangle(cols.X0, 1, cols.W0, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Durum", "Detail"), new Rectangle(cols.X1, 1, cols.W1, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            using (var sep = new Pen(_theme.BrassDark, 1f))
+            {
+                g.DrawLine(sep, 1, 1 + _headerHeight, bounds.Width - 2, 1 + _headerHeight);
+            }
+
             ClipRows(g, contentW);
-            int nameW = Math.Max(130, contentW / 3);
             for (int i = FirstVisibleRow; i <= LastVisibleRow; i++)
             {
                 if (i < 0 || i >= _rows.Count) continue;
                 int y = 1 + _headerHeight + i * _rowHeight - _scrollY;
                 var row = _rows[i];
-                TextRenderer.DrawText(g, row.Name, _theme.BodyFont, new Rectangle(6, y, nameW, _rowHeight), _theme.PhosphorPrimary, RowTextFlags);
-                TextRenderer.DrawText(g, row.Detail, _theme.SmallMonoFont, new Rectangle(nameW + 8, y, contentW - nameW - 10, _rowHeight), _theme.PhosphorSecondary, RowTextFlags);
+                DrawCellText(g, row.Name, new Rectangle(cols.X0, y, cols.W0, _rowHeight), _theme.PhosphorPrimary, _theme.BodyFont);
+                DrawCellText(g, row.Detail, new Rectangle(cols.X1, y, cols.W1, _rowHeight), _theme.PhosphorSecondary, _theme.SmallMonoFont);
                 using var pen = new Pen(_theme.BrassDark); g.DrawLine(pen, 2, y + _rowHeight - 1, contentW, y + _rowHeight - 1);
             }
         }

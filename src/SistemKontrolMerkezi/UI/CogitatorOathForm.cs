@@ -589,9 +589,10 @@ public sealed class CogitatorOathForm : Form
             int y = 16;
 
             // Üst orta: 256×256 -> hedef boyut süper-örneklemeli Cog Mechanicum (Opus Machina)
-            int emblemX = (bounds.Width - _emblemBitmap.Width) / 2;
-            g.DrawImageUnscaled(_emblemBitmap, emblemX, y);
-            y += _emblemBitmap.Height + 10;
+            int emblemSize = _emblemBitmap.Width;
+            int emblemX = (bounds.Width - emblemSize) / 2;
+            g.DrawImage(_emblemBitmap, emblemX, y, emblemSize, emblemSize);
+            y += emblemSize + 10;
 
             // Başlık şeridi
             int titleH = _theme.TitleFont.Height + 4;
@@ -651,7 +652,7 @@ public sealed class CogitatorOathForm : Form
                 }
                 if (_cachedVignette is not null)
                 {
-                    g.DrawImageUnscaled(_cachedVignette, 0, 0);
+                    g.DrawImage(_cachedVignette, 0, 0, bounds.Width, bounds.Height);
                 }
             }
 

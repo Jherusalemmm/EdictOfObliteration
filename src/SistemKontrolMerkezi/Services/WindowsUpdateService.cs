@@ -12,7 +12,7 @@ namespace SistemKontrolMerkezi.Services;
 /// </summary>
 public sealed class WindowsUpdateService : IWindowsUpdateService
 {
-    private const string SearchCriteria = "IsInstalled=0 and Type='Software' and IsHidden=0";
+    private const string SearchCriteria = "IsInstalled=0 and Type='Software' and IsHidden=0 and DeploymentAction='Installation'";
 
     // WUA OperationResultCode sabitleri (resmi wuapi.h)
     private const int ResultCodeSucceeded = 2;
@@ -45,7 +45,7 @@ public sealed class WindowsUpdateService : IWindowsUpdateService
                 searchResultObj = searcher.Search(SearchCriteria);
                 cancellationToken.ThrowIfCancellationRequested();
                 dynamic searchResult = searchResultObj;
-                EnsureSearchSucceeded(Convert.ToInt32(searchResult.ResultCode));
+                EnsureSearchSucceeded(Convert.ToInt32(searchResult.ResultCode), onLogLine);
 
                 updatesObj = searchResult.Updates;
                 dynamic updates = updatesObj;
@@ -131,50 +131,56 @@ public sealed class WindowsUpdateService : IWindowsUpdateService
 
                 searcherObj = session.CreateUpdateSearcher();
                 dynamic searcher = searcherObj;
+                // Kurulumda önce yerel WUA önbelleğini ara; bulunamazsa çevrimiçi aramaya düş.
+                bool foundInCache = false;
+                searcher.Online = false;
                 searchResultObj = searcher.Search(SearchCriteria);
                 cancellationToken.ThrowIfCancellationRequested();
                 dynamic searchResult = searchResultObj;
-                EnsureSearchSucceeded(Convert.ToInt32(searchResult.ResultCode));
-                updatesObj = searchResult.Updates;
-                dynamic updates = updatesObj;
-
-                int count = Convert.ToInt32(updates.Count);
-                bool unknownUpdateId = false;
-                for (int i = 0; i < count; i++)
+                int searchResultCode = Convert.ToInt32(searchResult.ResultCode);
+                if (searchResultCode is ResultCodeSucceeded or ResultCodeSucceededWithErrors)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    object? candidateObj = updates.Item(i);
-                    dynamic candidate = candidateObj;
-                    string candidateId = ExtractUpdateId(candidate);
-                    unknownUpdateId |= string.IsNullOrWhiteSpace(candidateId);
-                    if (string.Equals(candidateId, targetUpdate.UpdateId, StringComparison.OrdinalIgnoreCase))
-                    {
-                        matchedUpdateObj = candidateObj;
-                        break;
-                    }
-                    ReleaseComSafe(candidateObj);
+                    updatesObj = searchResult.Updates;
+                    matchedUpdateObj = FindMatchingUpdate(updatesObj, targetUpdate.UpdateId, out _, cancellationToken);
+                    foundInCache = matchedUpdateObj is not null;
                 }
 
                 if (matchedUpdateObj is null)
                 {
-                    if (unknownUpdateId)
-                    {
-                        return new QueueJobOutcome(false, L.T(
-                            "Bazı güncelleme kimlikleri okunamadı. Seçilen güncellemenin durumu doğrulanamadı.",
-                            "Some update IDs could not be read. The selected update's status could not be verified."));
-                    }
+                    ReleaseComSafe(updatesObj);
+                    ReleaseComSafe(searchResultObj);
+                    updatesObj = null;
+                    searchResultObj = null;
 
-                    onLogLine?.Invoke(L.T($"    [WUA] Güncelleme artık kullanılabilir güncellemeler listesinde yok: {targetUpdate.Title}", $"    [WUA] Update is no longer in the list of available updates: {targetUpdate.Title}"));
-                    return new QueueJobOutcome(true, L.T("Güncelleme artık kullanılabilir güncellemeler listesinde yok.", "Update is no longer in the list of available updates."));
+                    searcher.Online = true;
+                    searchResultObj = searcher.Search(SearchCriteria);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    searchResult = searchResultObj;
+                    EnsureSearchSucceeded(Convert.ToInt32(searchResult.ResultCode), onLogLine);
+                    updatesObj = searchResult.Updates;
+                    matchedUpdateObj = FindMatchingUpdate(updatesObj, targetUpdate.UpdateId, out bool unknownUpdateId, cancellationToken);
+
+                    if (matchedUpdateObj is null)
+                    {
+                        if (unknownUpdateId)
+                        {
+                            return new QueueJobOutcome(false, L.T(
+                                "Bazı güncelleme kimlikleri okunamadı. Seçilen güncellemenin durumu doğrulanamadı.",
+                                "Some update IDs could not be read. The selected update's status could not be verified."));
+                        }
+
+                        onLogLine?.Invoke(L.T($"    [WUA] Güncelleme artık kullanılabilir güncellemeler listesinde yok: {targetUpdate.Title}", $"    [WUA] Update is no longer in the list of available updates: {targetUpdate.Title}"));
+                        return new QueueJobOutcome(true, L.T("Güncelleme artık kullanılabilir güncellemeler listesinde yok.", "Update is no longer in the list of available updates."));
+                    }
+                }
+                else if (foundInCache)
+                {
+                    onLogLine?.Invoke(L.T("    [WUA] Güncelleme yerel önbellekten bulundu.", "    [WUA] Update resolved from local WUA cache."));
                 }
 
                 dynamic matchedUpdate = matchedUpdateObj;
 
-                if (!SafeToBool(matchedUpdate.EulaAccepted))
-                {
-                    matchedUpdate.AcceptEula();
-                    onLogLine?.Invoke(L.T("    [WUA] Güncelleme lisans koşulları (EULA) onaylandı.", "    [WUA] Update license terms (EULA) accepted."));
-                }
+                AcceptEulaIncludingBundled(matchedUpdate, onLogLine);
 
                 // 1) İndirme adımı (henüz indirilmediyse)
                 if (!SafeToBool(matchedUpdate.IsDownloaded))
@@ -213,11 +219,28 @@ public sealed class WindowsUpdateService : IWindowsUpdateService
 
                 installerObj = session.CreateUpdateInstaller();
                 dynamic installer = installerObj;
+                installer.ForceQuiet = true;
+                installer.AllowSourcePrompts = false;
+
+                if (SafeToBool(installer.IsBusy))
+                {
+                    return new QueueJobOutcome(false, L.T(
+                        "Windows Update Installer şu an başka bir kurulum yürütüyor; lütfen bitmesini bekleyin.",
+                        "Windows Update Installer is currently busy with another installation; please wait."));
+                }
+
+                if (SafeToBool(installer.RebootRequiredBeforeInstallation))
+                {
+                    return new QueueJobOutcome(false, L.T(
+                        "Bu güncellemeyi kurmak için önce bekleyen Windows yeniden başlatmasını tamamlayın.",
+                        "Complete the pending Windows restart before installing this update."), RebootRequired: true);
+                }
+
                 installer.Updates = installColl;
                 installResultObj = installer.Install();
                 dynamic installResult = installResultObj;
 
-                rebootRequired = SafeToBool(installResult.RebootRequired);
+                rebootRequired = SafeToBool(installResult.RebootRequired) || CheckSystemRebootRequired();
                 var installOutcome = ReadUpdateOutcome(installResultObj, isInstall: true, rebootRequired);
                 onLogLine?.Invoke($"    [WUA] {installOutcome.Summary}");
                 return installOutcome;
@@ -390,34 +413,153 @@ public sealed class WindowsUpdateService : IWindowsUpdateService
         }
     }
 
-    private static void EnsureSearchSucceeded(int resultCode)
+    private static object? FindMatchingUpdate(
+        dynamic updates,
+        string targetUpdateId,
+        out bool unknownUpdateId,
+        CancellationToken cancellationToken)
     {
-        if (resultCode != ResultCodeSucceeded)
+        unknownUpdateId = false;
+        int count = Convert.ToInt32(updates.Count);
+        for (int i = 0; i < count; i++)
         {
-            throw new InvalidOperationException(L.T(
-                $"Windows Update taraması tamamlanamadı ({FormatResultCode(resultCode)}).",
-                $"Windows Update scan did not complete successfully ({FormatResultCode(resultCode)})."));
+            cancellationToken.ThrowIfCancellationRequested();
+            object? candidateObj = updates.Item(i);
+            dynamic candidate = candidateObj;
+            string candidateId = ExtractUpdateId(candidate);
+            unknownUpdateId |= string.IsNullOrWhiteSpace(candidateId);
+            if (string.Equals(candidateId, targetUpdateId, StringComparison.OrdinalIgnoreCase))
+            {
+                return candidateObj;
+            }
+            ReleaseComSafe(candidateObj);
         }
+
+        return null;
+    }
+
+    private static void AcceptEulaIncludingBundled(dynamic update, Action<string>? onLogLine)
+    {
+        bool acceptedAny = false;
+        if (!SafeToBool(update.EulaAccepted))
+        {
+            update.AcceptEula();
+            acceptedAny = true;
+        }
+
+        object? bundledObj = null;
+        try
+        {
+            bundledObj = update.BundledUpdates;
+            if (bundledObj is not null)
+            {
+                dynamic bundled = bundledObj;
+                int count = Convert.ToInt32(bundled.Count);
+                for (int i = 0; i < count; i++)
+                {
+                    object? childObj = null;
+                    try
+                    {
+                        childObj = bundled.Item(i);
+                        dynamic child = childObj;
+                        if (!SafeToBool(child.EulaAccepted))
+                        {
+                            child.AcceptEula();
+                            acceptedAny = true;
+                        }
+                    }
+                    finally
+                    {
+                        ReleaseComSafe(childObj);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Alt paketler EULA içermiyorsa sessizce geç.
+        }
+        finally
+        {
+            ReleaseComSafe(bundledObj);
+        }
+
+        if (acceptedAny)
+        {
+            onLogLine?.Invoke(L.T("    [WUA] Güncelleme lisans koşulları (EULA) onaylandı.", "    [WUA] Update license terms (EULA) accepted."));
+        }
+    }
+
+    private static bool CheckSystemRebootRequired()
+    {
+        object? sysInfoObj = null;
+        try
+        {
+            sysInfoObj = CreateComInstance("Microsoft.Update.SystemInfo");
+            dynamic sysInfo = sysInfoObj;
+            return SafeToBool(sysInfo.RebootRequired);
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            ReleaseComSafe(sysInfoObj);
+        }
+    }
+
+    private static void EnsureSearchSucceeded(int resultCode, Action<string>? onLogLine)
+    {
+        if (resultCode == ResultCodeSucceeded)
+        {
+            return;
+        }
+
+        if (resultCode == ResultCodeSucceededWithErrors)
+        {
+            onLogLine?.Invoke(L.T(
+                "[Windows Update] Uyarı: WUA taraması kısmi hatalarla tamamlandı; bulunan güncellemeler listeleniyor.",
+                "[Windows Update] Warning: WUA scan completed with partial errors; listing found updates."));
+            return;
+        }
+
+        throw new InvalidOperationException(L.T(
+            $"Windows Update taraması tamamlanamadı ({FormatResultCode(resultCode)}).",
+            $"Windows Update scan did not complete successfully ({FormatResultCode(resultCode)})."));
     }
 
     private static QueueJobOutcome ReadUpdateOutcome(object operation, bool isInstall, bool rebootRequired = false)
     {
         dynamic result = operation;
         int overallCode = Convert.ToInt32(result.ResultCode);
-        int overallHResult = Convert.ToInt32(result.HResult);
+        int overallHResult = unchecked((int)Convert.ToInt64(result.HResult));
+        string action = isInstall ? L.T("Kurulum", "Installation") : L.T("İndirme", "Download");
+
         object? updateResultObj = null;
         try
         {
-            updateResultObj = result.GetUpdateResult(0);
+            try
+            {
+                updateResultObj = result.GetUpdateResult(0);
+            }
+            catch (COMException)
+            {
+                bool overallOk = overallCode == ResultCodeSucceeded && overallHResult >= 0;
+                string fallbackMsg = overallOk
+                    ? L.T($"{action} tamamlandı.", $"{action} completed.")
+                    : L.T($"{action} sonucu: {FormatResultCode(overallCode)} (0x{overallHResult:X8}).", $"{action} result: {FormatResultCode(overallCode)} (0x{overallHResult:X8}).");
+                return new QueueJobOutcome(overallOk, fallbackMsg, RebootRequired: rebootRequired);
+            }
+
             dynamic updateResult = updateResultObj;
             int updateCode = Convert.ToInt32(updateResult.ResultCode);
-            int updateHResult = Convert.ToInt32(updateResult.HResult);
+            int updateHResult = unchecked((int)Convert.ToInt64(updateResult.HResult));
             if (isInstall)
             {
                 rebootRequired |= SafeToBool(updateResult.RebootRequired);
             }
 
-            string action = isInstall ? L.T("Kurulum", "Installation") : L.T("İndirme", "Download");
             bool succeeded = overallCode is ResultCodeSucceeded or ResultCodeSucceededWithErrors
                 && overallHResult >= 0 && updateCode == ResultCodeSucceeded && updateHResult >= 0;
             string summary = succeeded && overallCode == ResultCodeSucceeded

@@ -202,8 +202,8 @@ public sealed class LiveMetricsBar : UserControl
             BackColor = _theme.CrtPanelBack,
             Margin = Padding.Empty
         };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68f));
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 54f));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 46f));
 
@@ -222,12 +222,13 @@ public sealed class LiveMetricsBar : UserControl
         var value = new Label
         {
             Text = "--%",
+            AutoSize = true,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleRight,
             Font = _theme.SmallMonoFont,
             ForeColor = _theme.PhosphorPrimary,
             BackColor = _theme.CrtPanelBack,
-            Margin = Padding.Empty
+            Margin = new Padding(4, 0, 0, 0)
         };
 
         var bar = new CogitatorProgressBar(_theme)

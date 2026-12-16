@@ -69,6 +69,7 @@ internal sealed class AdvancedMenuWarningDialog : Form
         var bodyFrame = new CogitatorCrtPanel(theme, enableVignette: false, borderColor: theme.AmberAlert)
         {
             Dock = DockStyle.Fill,
+            AutoScroll = true,
             BackColor = theme.InputSurface,
             Padding = new Padding(12, 10, 12, 10),
             Margin = new Padding(0, 0, 0, 10)
@@ -83,11 +84,21 @@ internal sealed class AdvancedMenuWarningDialog : Form
                 "• This section contains Windows Registry tweaks, optional Windows features (WSL, Hyper-V, Sandbox, etc.), and advanced system commands.\n\n" +
                 "• All Registry tweaks are reversible; you can restore Windows defaults at any time using 'Restore Defaults'.\n\n" +
                 "• Creating a System Restore Point from the 'Advanced Fixes' tab before making changes is strongly recommended."),
-            Dock = DockStyle.Fill,
+            AutoSize = true,
+            MaximumSize = new Size(Math.Max(220, maxTextWidth - 28), 0),
+            Location = Point.Empty,
             Font = theme.BodyFont,
             ForeColor = theme.PhosphorPrimary,
             BackColor = Color.Transparent
         };
+        void SyncBodyWrap()
+        {
+            int wMax = Math.Max(200, bodyFrame.ClientSize.Width - bodyFrame.Padding.Horizontal - 4);
+            if (bodyText.MaximumSize.Width != wMax)
+                bodyText.MaximumSize = new Size(wMax, 0);
+        }
+        bodyFrame.ClientSizeChanged += (_, _) => SyncBodyWrap();
+        bodyFrame.HandleCreated += (_, _) => SyncBodyWrap();
         bodyFrame.Controls.Add(bodyText);
 
         var ackCheck = new CheckBox

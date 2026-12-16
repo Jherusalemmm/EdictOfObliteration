@@ -3,7 +3,7 @@
 13 Aralık 2026 tarihinde verilen 100 uygulamalık liste, mevcut katalog korunarak genişletildi.
 
 - Ana kataloğa 73 yeni kayıt eklendi; toplam 98 kayıt var. Bunların 97'si `winget` kaynağından kuruluyor, mevcut SplitWire kaydı doğrudan GitHub indirmesi kullanıyor.
-- Microsoft Store kataloğu (`Data/store_apps.json`) `winget search --source msstore` ile doğrulanmış 76 yeni resmi kayıtla genişletildi; mevcut 8 kayıtla birlikte toplam **84 Store uygulaması** A–Z sıralı olarak yer alır.
+- Microsoft Store kataloğu (`Data/store_apps.json`) yalnızca Store'a özel / MSIX öncelikli **59 Store uygulamasını** A–Z sıralı olarak içerir (Winget kataloğuyla çakışan kopya kayıtlar tek kaynak ilkesi gereği ana katalogda tutulur).
 - `msstore` kaynağında yer almayan veya bölgede/ön-yüklü olarak farklı dağıtımda olan 18 uygulama Store kataloğuna eklenmedi: Discord, Telegram Desktop, Krita, OneDrive, CrystalDiskMark ve Proton VPN zaten Winget kataloğunda yer alır; Microsoft Designer, Messenger, X, Reddit, Amazon Music, Twitch, Tubi, TickTick, Microsoft Whiteboard, BreeZip, ModernFlyouts ve Telefon Bağlantısı için `winget --source msstore` eşleşmesi bulunamadı.
 - Verilen listedeki 98 uygulama ana katalog veya Store bölümünde bulunuyor.
 - Mevcut dört sütun korundu: Tarayıcılar, Araçlar, Oyun Başlatıcıları, Uygulamalar. Arama alanıyla ad, açıklama veya kategori üzerinden filtrelenebilir.

@@ -159,6 +159,14 @@ public sealed class InstalledAppsPanel : UserControl
             Font = _theme.BodyFont,
             BorderStyle = BorderStyle.None
         };
+        searchFrame.SizeChanged += (_, _) =>
+        {
+            int top = Math.Max(2, (searchFrame.ClientSize.Height - _searchBox.Font.Height) / 2);
+            if (searchFrame.Padding.Top != top)
+            {
+                searchFrame.Padding = new Padding(7, top, 7, 2);
+            }
+        };
         _searchBox.TextChanged += (_, _) => RefreshListView();
         searchFrame.Controls.Add(_searchBox);
         topBar.Controls.Add(searchFrame, 4, 0);
@@ -955,24 +963,18 @@ public sealed class InstalledAppsPanel : UserControl
             }
 
             int checkColW = Math.Max(34, _theme.SmallMonoFont.Height * 2 + 8);
-            int statusColW = Math.Max(98, (int)(contentW * 0.16));
-            int verColW = Math.Max(92, (int)(contentW * 0.16));
-            int idColW = Math.Max(130, (int)(contentW * 0.30));
-            int xCheck = 6;
-            int nameColW = Math.Max(80, contentW - checkColW - idColW - verColW - statusColW - 22);
+            var cols = Compute5Columns(
+                contentW,
+                checkColW,
+                Math.Max(130, (int)(contentW * 0.30)),
+                Math.Max(90, (int)(contentW * 0.16)),
+                Math.Max(94, (int)(contentW * 0.16)));
 
-            int xName = xCheck + checkColW;
-            int xId = xName + nameColW + 4;
-            int xVer = xId + idColW + 4;
-            int xStatus = xVer + verColW + 4;
-            statusColW = Math.Max(40, contentW - xStatus - 2);
-
-            var hdrFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            TextRenderer.DrawText(g, L.T("Seç", "Sel"), _theme.SmallMonoFont, new Rectangle(xCheck, 1, checkColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Uygulama", "Application"), _theme.SmallMonoFont, new Rectangle(xName, 1, nameColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Paket ID", "Package ID"), _theme.SmallMonoFont, new Rectangle(xId, 1, idColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Sürüm", "Version"), _theme.SmallMonoFont, new Rectangle(xVer, 1, verColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Durum", "Status"), _theme.SmallMonoFont, new Rectangle(xStatus, 1, statusColW, _headerHeight), _theme.BrassBright, hdrFlags);
+            DrawCellText(g, L.T("Seç", "Sel"), new Rectangle(cols.X0, 1, cols.W0, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Uygulama", "Application"), new Rectangle(cols.X1, 1, cols.W1, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Paket ID", "Package ID"), new Rectangle(cols.X2, 1, cols.W2, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Sürüm", "Version"), new Rectangle(cols.X3, 1, cols.W3, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Durum", "Status"), new Rectangle(cols.X4, 1, cols.W4, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
 
             using (var sep = new Pen(_theme.BrassDark, 1f))
             {
@@ -1014,7 +1016,7 @@ public sealed class InstalledAppsPanel : UserControl
                         g,
                         row.IsChecked ? "[✓]" : "[ ]",
                         _theme.SmallMonoFont,
-                        new Rectangle(xCheck, y, checkColW, _rowHeight),
+                        new Rectangle(cols.X0, y, cols.W0, _rowHeight),
                         row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorDim,
                         cellFlags);
 
@@ -1022,7 +1024,7 @@ public sealed class InstalledAppsPanel : UserControl
                         g,
                         row.Item.Name,
                         _theme.BodyFont,
-                        new Rectangle(xName, y, nameColW, _rowHeight),
+                        new Rectangle(cols.X1, y, cols.W1, _rowHeight),
                         row.IsChecked || i == _hoveredIndex ? _theme.PhosphorPrimary : _theme.PhosphorSecondary,
                         cellFlags);
 
@@ -1030,7 +1032,7 @@ public sealed class InstalledAppsPanel : UserControl
                         g,
                         row.Item.Id,
                         _theme.SmallMonoFont,
-                        new Rectangle(xId, y, idColW, _rowHeight),
+                        new Rectangle(cols.X2, y, cols.W2, _rowHeight),
                         _theme.PhosphorReadableMuted,
                         cellFlags);
 
@@ -1038,7 +1040,7 @@ public sealed class InstalledAppsPanel : UserControl
                         g,
                         row.Item.InstalledVersion,
                         _theme.SmallMonoFont,
-                        new Rectangle(xVer, y, verColW, _rowHeight),
+                        new Rectangle(cols.X3, y, cols.W3, _rowHeight),
                         _theme.BrassBright,
                         cellFlags);
 
@@ -1046,7 +1048,7 @@ public sealed class InstalledAppsPanel : UserControl
                         g,
                         row.StatusText,
                         _theme.SmallMonoFont,
-                        new Rectangle(xStatus, y, statusColW, _rowHeight),
+                        new Rectangle(cols.X4, y, cols.W4, _rowHeight),
                         row.StatusColor,
                         cellFlags);
 

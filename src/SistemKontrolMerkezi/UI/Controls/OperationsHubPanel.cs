@@ -13,6 +13,7 @@ public sealed class OperationsHubPanel : UserControl, IBusyModule
 {
     private readonly CogitatorTheme _theme;
     private readonly ITaskQueueService _taskQueue;
+    private readonly HoverToolTip _toolTip;
 
     private readonly CogitatorButton _installTabBtn;
     private readonly CogitatorButton _updatesTabBtn;
@@ -50,6 +51,7 @@ public sealed class OperationsHubPanel : UserControl, IBusyModule
         MaintenancePanel maintenancePanel)
     {
         _theme = theme;
+        _toolTip = new HoverToolTip(theme);
         _taskQueue = taskQueue;
         _installTabControl = installHubPanel;
         _updatesTabControl = updatesHubPanel;
@@ -213,7 +215,7 @@ public sealed class OperationsHubPanel : UserControl, IBusyModule
             Margin = Padding.Empty
         };
 
-        _stopRemainingBtn = new CogitatorButton(_theme, L.T("Kalanı Durdur", "Stop Queued"))
+        _stopRemainingBtn = new CogitatorButton(_theme, L.T("Durdur", "Stop"))
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -226,6 +228,9 @@ public sealed class OperationsHubPanel : UserControl, IBusyModule
             Enabled = false,
             Margin = new Padding(4, 0, 4, 0)
         };
+        _toolTip.SetToolTip(_stopRemainingBtn, L.T(
+            "Kuyrukta bekleyen kalan tüm görevleri iptal et (aktif iş güvenle tamamlanır)",
+            "Cancel all remaining queued tasks (active task finishes safely)"));
         _stopRemainingBtn.Click += (_, _) =>
         {
             int count = _taskQueue.CancelRemainingQueue();
@@ -499,6 +504,7 @@ public sealed class OperationsHubPanel : UserControl, IBusyModule
     {
         if (disposing)
         {
+            _toolTip.Dispose();
             _taskQueue.QueueChanged -= OnQueueChanged;
             _taskQueue.LogLineReceived -= _logView.AppendLine;
             _taskQueue.ActiveProgressChanged -= OnActiveProgressChanged;

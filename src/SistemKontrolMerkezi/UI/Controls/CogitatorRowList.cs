@@ -16,6 +16,61 @@ internal abstract class CogitatorRowList<TRow> : Control
     protected static void DrawCellText(Graphics g, string text, Rectangle rect, Color color, Font font) =>
         TextRenderer.DrawText(g, text, font, rect, color, RowTextFlags);
 
+    /// <summary>
+    /// 5 sütunlu tablo listelerinde sütun başlangıç ve genişliklerini contentW içinde taşmasız,
+    /// negatif genişlik olmadan ve her sütun arasında 6 px boşlukla hesaplar.
+    /// </summary>
+    internal static (int X0, int W0, int X1, int W1, int X2, int W2, int X3, int W3, int X4, int W4) Compute5Columns(
+        int contentW,
+        int checkW,
+        int prefCol2W,
+        int prefCol3W,
+        int prefCol4W)
+    {
+        const int leftPad = 6;
+        const int rightPad = 4;
+        const int gap = 6;
+        int totalUsable = Math.Max(40, contentW - leftPad - rightPad - (gap * 4));
+
+        int w0 = Math.Min(checkW, Math.Max(24, totalUsable / 6));
+        int rem = Math.Max(16, totalUsable - w0);
+
+        int minCol1 = Math.Max(48, rem / 5);
+        int tailAvail = Math.Max(12, rem - minCol1);
+        int tailPrefSum = Math.Max(1, prefCol2W + prefCol3W + prefCol4W);
+
+        int w2 = prefCol2W;
+        int w3 = prefCol3W;
+        int w4 = prefCol4W;
+        if (tailPrefSum > tailAvail)
+        {
+            double scale = (double)tailAvail / tailPrefSum;
+            w2 = Math.Max(12, (int)Math.Floor(prefCol2W * scale));
+            w3 = Math.Max(12, (int)Math.Floor(prefCol3W * scale));
+            w4 = Math.Max(12, tailAvail - w2 - w3);
+        }
+
+        int w1 = Math.Max(12, rem - w2 - w3 - w4);
+        int x0 = leftPad;
+        int x1 = x0 + w0 + gap;
+        int x2 = x1 + w1 + gap;
+        int x3 = x2 + w2 + gap;
+        int x4 = x3 + w3 + gap;
+        int clampedW4 = Math.Max(12, contentW - rightPad - x4);
+        return (x0, w0, x1, w1, x2, w2, x3, w3, x4, clampedW4);
+    }
+
+    internal static (int X0, int W0, int X1, int W1) Compute2Columns(int contentW)
+    {
+        const int leftPad = 6;
+        const int rightPad = 4;
+        const int gap = 6;
+        int usable = Math.Max(24, contentW - leftPad - rightPad - gap);
+        int w0 = Math.Clamp((int)(usable * 0.42), 24, Math.Max(24, usable - 24));
+        int w1 = Math.Max(16, usable - w0);
+        return (leftPad, w0, leftPad + w0 + gap, w1);
+    }
+
     protected readonly CogitatorTheme _theme;
     private readonly HoverToolTip _rowToolTip;
     protected readonly List<TRow> _rows = [];

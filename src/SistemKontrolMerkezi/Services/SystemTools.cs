@@ -123,9 +123,19 @@ public static class SystemTools
             {
                 string? candidate = Directory
                     .EnumerateDirectories(systemWindowsApps, "Microsoft.DesktopAppInstaller_*__8wekyb3d8bbwe")
-                    .OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase)
-                    .Select(d => Path.Combine(d, "winget.exe"))
-                    .FirstOrDefault(File.Exists);
+                    .Select(d => new
+                    {
+                        Dir = d,
+                        Exe = Path.Combine(d, "winget.exe"),
+                        Ver = ParsePackageDirVersion(Path.GetFileName(d)),
+                        IsX64 = Path.GetFileName(d).Contains("_x64_", StringComparison.OrdinalIgnoreCase)
+                    })
+                    .Where(x => File.Exists(x.Exe))
+                    .OrderByDescending(x => x.IsX64)
+                    .ThenByDescending(x => x.Ver)
+                    .ThenByDescending(x => x.Dir, StringComparer.OrdinalIgnoreCase)
+                    .Select(x => x.Exe)
+                    .FirstOrDefault();
 
                 if (!string.IsNullOrWhiteSpace(candidate))
                 {
@@ -139,6 +149,24 @@ public static class SystemTools
         }
 
         return userAlias;
+    }
+
+    private static Version ParsePackageDirVersion(string dirName)
+    {
+        int firstUnderscore = dirName.IndexOf('_');
+        if (firstUnderscore >= 0)
+        {
+            int secondUnderscore = dirName.IndexOf('_', firstUnderscore + 1);
+            if (secondUnderscore > firstUnderscore + 1)
+            {
+                string verPart = dirName[(firstUnderscore + 1)..secondUnderscore];
+                if (Version.TryParse(verPart, out var parsed))
+                {
+                    return parsed;
+                }
+            }
+        }
+        return new Version(0, 0, 0, 0);
     }
 
     private static Encoding CreateOemEncoding()

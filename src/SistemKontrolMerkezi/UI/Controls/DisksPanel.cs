@@ -204,7 +204,7 @@ public sealed class DisksPanel : UserControl
             ForeColor = theme.PhosphorPrimary;
             Font = theme.BodyFont;
 
-            _rowHeight = Math.Max(31, theme.SmallMonoFont.Height + 17);
+            _rowHeight = Math.Max(36, theme.BodyBoldFont.Height + Math.Max(14, theme.SmallMonoFont.Height) + 8);
         }
 
         public void SetDisks(IReadOnlyList<DiskStatusInfo> disks)
@@ -416,9 +416,17 @@ public sealed class DisksPanel : UserControl
                 ? _theme.CrimsonBright
                 : (disk.UsedPercent >= 80 ? _theme.AmberAlert : _theme.PhosphorSecondary);
 
-            int textH = Math.Max(16, _theme.BodyBoldFont.Height + 1);
+            int textH = Math.Max(16, _theme.BodyBoldFont.Height + 2);
+            int minLeftW = Math.Max(68, (int)(rect.Width * 0.36));
             int measuredRightW = TextRenderer.MeasureText(rightText, _theme.SmallMonoFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + 4;
-            int rightW = Math.Min(measuredRightW, Math.Max(60, rect.Width - 76));
+            if (measuredRightW > rect.Width - minLeftW - 6)
+            {
+                rightText = L.T(
+                    $"{disk.FreeGb:0.0}/{disk.TotalGb:0.0} GB (%{disk.UsedPercent})",
+                    $"{disk.FreeGb:0.0}/{disk.TotalGb:0.0} GB ({disk.UsedPercent}%)");
+                measuredRightW = TextRenderer.MeasureText(rightText, _theme.SmallMonoFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + 4;
+            }
+            int rightW = Math.Min(measuredRightW, Math.Max(60, rect.Width - minLeftW - 4));
             int leftW = Math.Max(40, rect.Width - rightW - 4);
 
             var leftRect = new Rectangle(rect.Left, rect.Top, leftW, textH);
@@ -430,7 +438,7 @@ public sealed class DisksPanel : UserControl
                 _theme.BodyBoldFont,
                 leftRect,
                 _theme.PhosphorPrimary,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
 
             TextRenderer.DrawText(
                 g,
@@ -438,7 +446,7 @@ public sealed class DisksPanel : UserControl
                 _theme.SmallMonoFont,
                 rightRect,
                 usageColor,
-                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.PreserveGraphicsClipping);
 
             int barTop = rect.Top + textH + 2;
             int barH = Math.Max(11, rect.Bottom - barTop - 1);
@@ -459,7 +467,7 @@ public sealed class DisksPanel : UserControl
                 _theme.SmallMonoFont,
                 new Rectangle(rect.Left, rect.Top, bracketW, rect.Height),
                 _theme.BrassBright,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping);
 
             TextRenderer.DrawText(
                 g,
@@ -467,7 +475,7 @@ public sealed class DisksPanel : UserControl
                 _theme.SmallMonoFont,
                 new Rectangle(rect.Right - bracketW, rect.Top, bracketW, rect.Height),
                 _theme.BrassBright,
-                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping);
 
             var track = new Rectangle(rect.Left + bracketW + 1, rect.Top + 1, rect.Width - (bracketW * 2) - 2, rect.Height - 2);
             if (track.Width <= 6 || track.Height <= 2)

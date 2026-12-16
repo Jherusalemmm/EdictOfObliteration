@@ -16,7 +16,9 @@ internal sealed class ApplicationUpdateDialog : Form
     private readonly Label _stageLabel;
     private readonly CogitatorButton _downloadButton;
     private readonly CogitatorButton _closeButton;
+    private CancellationTokenSource? _downloadCts;
     private bool _downloading;
+    private bool _inDownloadProgressStage;
 
     public ApplicationUpdateDialog(
         IWin32Window owner,
@@ -61,7 +63,7 @@ internal sealed class ApplicationUpdateDialog : Form
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, Math.Max(26, unit + 12)));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         double sizeMb = release.Size / (1024d * 1024d);
@@ -149,7 +151,18 @@ internal sealed class ApplicationUpdateDialog : Form
             MinimumSize = new Size(96, btnHeight),
             Margin = new Padding(0, 0, 8, 0)
         };
-        _closeButton.Click += (_, _) => Close();
+        _closeButton.Click += (_, _) =>
+        {
+            if (_downloading)
+            {
+                _closeButton.Enabled = false;
+                try { _downloadCts?.Cancel(); } catch (ObjectDisposedException) { }
+            }
+            else
+            {
+                Close();
+            }
+        };
 
         _downloadButton = new CogitatorButton(theme, L.T("İndir ve Doğrula", "Download & Verify"))
         {
@@ -187,13 +200,18 @@ internal sealed class ApplicationUpdateDialog : Form
         if (save.ShowDialog(this) != DialogResult.OK) return;
 
         _downloading = true;
+        _inDownloadProgressStage = false;
         _downloadButton.Enabled = false;
-        _closeButton.Enabled = false;
+        _closeButton.ButtonText = L.T("İptal", "Cancel");
+        _closeButton.Enabled = true;
         _progressBar.Value = 0;
+
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_token);
+        _downloadCts = linkedCts;
 
         var progress = new Progress<double>(ratio =>
         {
-            if (!IsDisposed)
+            if (!IsDisposed && _downloading && _inDownloadProgressStage)
             {
                 int pct = Math.Clamp((int)Math.Round(ratio * 100), 0, 100);
                 _progressBar.Value = pct;
@@ -203,18 +221,34 @@ internal sealed class ApplicationUpdateDialog : Form
 
         try
         {
-            await _service.DownloadAsync(_release, save.FileName, _token, progress, stage =>
+            await _service.DownloadAsync(_release, save.FileName, linkedCts.Token, progress, stage =>
             {
                 if (!IsDisposed && IsHandleCreated)
                 {
-                    try { BeginInvoke(() => { if (!IsDisposed) _stageLabel.Text = stage; }); } catch { }
+                    try
+                    {
+                        BeginInvoke(() =>
+                        {
+                            if (!IsDisposed && _downloading)
+                            {
+                                _inDownloadProgressStage = stage.Contains("indiriliyor", StringComparison.OrdinalIgnoreCase)
+                                    || stage.Contains("Downloading", StringComparison.OrdinalIgnoreCase);
+                                _stageLabel.Text = stage;
+                            }
+                        });
+                    }
+                    catch
+                    {
+                    }
                 }
             });
 
-            if (!IsDisposed && !_token.IsCancellationRequested)
+            if (!IsDisposed && !linkedCts.IsCancellationRequested)
             {
+                _inDownloadProgressStage = false;
                 _progressBar.Value = 100;
                 _stageLabel.Text = L.T("İndirme ve SHA-256 doğrulaması tamamlandı.", "Download and SHA-256 verification completed.");
+                _downloading = false;
                 MessageBox.Show(this,
                     L.T("İndirme doğrulandı. Devam eden işlemler tamamlandıktan sonra uygulamayı kapatıp yeni EXE'yi açabilirsiniz.",
                         "Download verified. After ongoing tasks finish, close this application and open the new EXE."),
@@ -240,9 +274,12 @@ internal sealed class ApplicationUpdateDialog : Form
         finally
         {
             _downloading = false;
+            _inDownloadProgressStage = false;
+            _downloadCts = null;
             if (!IsDisposed)
             {
                 _downloadButton.Enabled = true;
+                _closeButton.ButtonText = L.T("Kapat", "Close");
                 _closeButton.Enabled = true;
             }
         }

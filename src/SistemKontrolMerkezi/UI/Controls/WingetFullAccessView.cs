@@ -12,9 +12,13 @@ internal sealed class WingetFullAccessView : UserControl
     private readonly CogitatorTheme _theme;
     private readonly IWingetService _wingetService;
     private readonly ITaskQueueService _taskQueue;
+    private readonly Func<string, bool?>? _knownCustomLocationLookup;
+    private readonly HoverToolTip _toolTip;
 
     private readonly TextBox _queryBox;
     private readonly CogitatorButton _searchButton;
+    private readonly CogitatorButton _locationButton;
+    private readonly CogitatorButton _resetLocationButton;
     private readonly CogitatorButton _backButton;
     private readonly CogitatorButton _clearSelectionButton;
     private readonly CogitatorButton _enqueueButton;
@@ -23,20 +27,25 @@ internal sealed class WingetFullAccessView : UserControl
 
     private List<WingetSearchResultItem> _results = [];
     private readonly HashSet<string> _selectedIds = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, (string Text, Color Color)> _statuses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Text, Color Color, string Detail)> _statuses = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _searchCts;
+    private string? _customInstallDirectory;
 
     public event Action? BackToCatalogRequested;
     public event Action<string>? StatusMessageChanged;
+    public event Action<string?>? CustomInstallDirectoryChanged;
 
     public WingetFullAccessView(
         CogitatorTheme theme,
         IWingetService wingetService,
-        ITaskQueueService taskQueue)
+        ITaskQueueService taskQueue,
+        Func<string, bool?>? knownCustomLocationLookup = null)
     {
         _theme = theme;
+        _toolTip = new HoverToolTip(theme);
         _wingetService = wingetService;
         _taskQueue = taskQueue;
+        _knownCustomLocationLookup = knownCustomLocationLookup;
 
         DoubleBuffered = true;
         BackColor = _theme.CrtScreenBack;
@@ -84,25 +93,27 @@ internal sealed class WingetFullAccessView : UserControl
         };
         bannerFrame.Controls.Add(_statusLabel);
 
-        // --- Satır 1: Arama + Ara + Kataloğa Dön ---
+        // --- Satır 1: Arama + Ara + Konum + Kataloğa Dön ---
         var topBar = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             Height = barHeight,
-            ColumnCount = 4,
+            ColumnCount = 6,
             RowCount = 1,
             BackColor = Color.Transparent,
             Margin = new Padding(0, 0, 0, 5)
         };
-        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));      // Ara:
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f)); // Arama kutusu
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));      // Ara
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));      // Konum
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));      // ×
+        topBar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));      // Katalog
         topBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
         topBar.Controls.Add(new Label
         {
-            Text = L.T("Winget Ara:", "Winget Search:"),
+            Text = L.T("Ara:", "Find:"),
             AutoSize = true,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
@@ -112,12 +123,12 @@ internal sealed class WingetFullAccessView : UserControl
             Margin = new Padding(0, 0, 5, 0)
         }, 0, 0);
 
-        int searchTopPad = Math.Max(3, (barHeight - _theme.BodyFont.Height) / 2);
+        int searchTopPad = Math.Max(2, (barHeight - _theme.BodyFont.Height) / 2);
         var queryFrame = new CogitatorCrtPanel(_theme, enableVignette: false, borderColor: _theme.AmberAlert)
         {
             Dock = DockStyle.Fill,
             Height = barHeight,
-            MinimumSize = new Size(100, barHeight),
+            MinimumSize = new Size(84, barHeight),
             BackColor = _theme.InputSurface,
             Padding = new Padding(7, searchTopPad, 7, 2),
             Margin = new Padding(0, 0, 6, 0)
@@ -131,6 +142,14 @@ internal sealed class WingetFullAccessView : UserControl
             Font = _theme.BodyFont,
             BorderStyle = BorderStyle.None
         };
+        queryFrame.SizeChanged += (_, _) =>
+        {
+            int top = Math.Max(2, (queryFrame.ClientSize.Height - _queryBox.Font.Height) / 2);
+            if (queryFrame.Padding.Top != top)
+            {
+                queryFrame.Padding = new Padding(7, top, 7, 2);
+            }
+        };
         _queryBox.KeyDown += async (_, e) =>
         {
             if (e.KeyCode == Keys.Enter)
@@ -142,7 +161,7 @@ internal sealed class WingetFullAccessView : UserControl
         queryFrame.Controls.Add(_queryBox);
         topBar.Controls.Add(queryFrame, 1, 0);
 
-        _searchButton = new CogitatorButton(_theme, L.T("Depoda Ara", "Search Repo"))
+        _searchButton = new CogitatorButton(_theme, L.T("Depoda Ara", "Search"))
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -155,7 +174,38 @@ internal sealed class WingetFullAccessView : UserControl
         _searchButton.Click += async (_, _) => await SearchAsync();
         topBar.Controls.Add(_searchButton, 2, 0);
 
-        _backButton = new CogitatorButton(_theme, L.T("Kataloğa Dön", "Back to Catalog"))
+        _locationButton = new CogitatorButton(_theme, L.T("Konum", "Folder"))
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Height = barHeight,
+            MinimumSize = new Size(0, barHeight),
+            Margin = new Padding(0, 0, 4, 0)
+        };
+        _locationButton.Click += (_, _) => BrowseInstallDirectory();
+        _toolTip.SetToolTip(_locationButton, L.T(
+            "Kurulum yeri: Windows standart konumu (değiştirmek için tıklayın; sabit konumlu paketler otomatik varsayılana kurulur)",
+            "Install folder: Windows default (click to change; fixed-path installers automatically fall back to default)"));
+        topBar.Controls.Add(_locationButton, 3, 0);
+
+        _resetLocationButton = new CogitatorButton(_theme, "×")
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Height = barHeight,
+            MinimumSize = new Size(26, barHeight),
+            BorderColorOverride = _theme.AmberAlert,
+            HoverFillOverride = _theme.AmberAlert,
+            HoverTextOverride = _theme.ButtonHoverText,
+            ForeColor = _theme.AmberAlert,
+            Visible = false,
+            Margin = new Padding(0, 0, 4, 0)
+        };
+        _resetLocationButton.Click += (_, _) => ResetInstallDirectory();
+        _toolTip.SetToolTip(_resetLocationButton, L.T("Kurulum yerini Windows varsayılanına sıfırla", "Reset install folder to Windows default"));
+        topBar.Controls.Add(_resetLocationButton, 4, 0);
+
+        _backButton = new CogitatorButton(_theme, L.T("Katalog", "Catalog"))
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
@@ -164,7 +214,8 @@ internal sealed class WingetFullAccessView : UserControl
             Margin = Padding.Empty
         };
         _backButton.Click += (_, _) => BackToCatalogRequested?.Invoke();
-        topBar.Controls.Add(_backButton, 3, 0);
+        _toolTip.SetToolTip(_backButton, L.T("Küratörlü uygulama kataloğuna geri dön", "Back to curated application catalog"));
+        topBar.Controls.Add(_backButton, 5, 0);
 
         // --- Satır 2: Sonuç listesi ---
         _resultList = new WingetSearchListView(_theme)
@@ -232,6 +283,106 @@ internal sealed class WingetFullAccessView : UserControl
         }
     }
 
+    public void SetCustomInstallDirectory(string? validatedDir)
+    {
+        if (string.Equals(_customInstallDirectory, validatedDir, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        ApplyCustomInstallDirectory(validatedDir, notifyOwner: false, logChange: false);
+    }
+
+    private void BrowseInstallDirectory()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = L.T(
+                "Uygulamaların kurulacağı ana klasörü seçin (sabit konumlu yükleyiciler otomatik varsayılan konuma kurulur):",
+                "Choose the base folder for installations (fixed-path installers automatically fall back to default):"),
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true
+        };
+
+        if (!string.IsNullOrWhiteSpace(_customInstallDirectory) && Directory.Exists(_customInstallDirectory))
+        {
+            dialog.InitialDirectory = _customInstallDirectory;
+        }
+
+        if (dialog.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        if (!WingetService.TryValidateBaseInstallDirectory(dialog.SelectedPath, out string validDir, out string error))
+        {
+            MessageBox.Show(
+                this,
+                error,
+                L.T("Geçersiz Kurulum Klasörü", "Invalid Install Folder"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        ApplyCustomInstallDirectory(validDir, notifyOwner: true, logChange: true);
+    }
+
+    private void ResetInstallDirectory()
+    {
+        if (_customInstallDirectory is null)
+        {
+            return;
+        }
+
+        ApplyCustomInstallDirectory(null, notifyOwner: true, logChange: true);
+    }
+
+    private void ApplyCustomInstallDirectory(string? validatedDir, bool notifyOwner, bool logChange)
+    {
+        _customInstallDirectory = validatedDir;
+        if (string.IsNullOrWhiteSpace(validatedDir))
+        {
+            _locationButton.ButtonText = L.T("Konum", "Folder");
+            _locationButton.BorderColorOverride = null;
+            _toolTip.SetToolTip(_locationButton, L.T(
+                "Kurulum yeri: Windows standart konumu (değiştirmek için tıklayın; sabit konumlu paketler otomatik varsayılana kurulur)",
+                "Install folder: Windows default (click to change; fixed-path installers automatically fall back to default)"));
+            _resetLocationButton.Visible = false;
+
+            if (logChange)
+            {
+                _taskQueue.PublishLog(L.T("[Winget] Kurulum yeri Windows varsayılan konumuna sıfırlandı.", "[Winget] Install folder reset to Windows default."));
+                _statusLabel.Text = L.T("Kurulum yeri Windows varsayılan konumuna döndürüldü.", "Install folder reset to Windows default.");
+                StatusMessageChanged?.Invoke(_statusLabel.Text);
+            }
+        }
+        else
+        {
+            string displayTarget = $@"{validatedDir}\{L.T("<UygulamaAdı>", "<AppName>")}";
+            _locationButton.ButtonText = L.T($"Konum: {WingetAppsPanel.CompactFolderLabel(validatedDir)}", $"Dir: {WingetAppsPanel.CompactFolderLabel(validatedDir)}");
+            _locationButton.BorderColorOverride = _theme.BrassBright;
+            _toolTip.SetToolTip(_locationButton, L.T(
+                $"Kurulum yeri: {displayTarget} (desteklemeyen sabit konumlu paketler otomatik varsayılana kurulur)",
+                $"Install folder: {displayTarget} (unsupported fixed-path installers automatically fall back to default)"));
+            _resetLocationButton.Visible = true;
+
+            if (logChange)
+            {
+                _taskQueue.PublishLog(L.T(
+                    $"[Winget] Kurulum yeri seçildi: {displayTarget} (sabit konumlu paketler otomatik varsayılana kurulur).",
+                    $"[Winget] Install folder set: {displayTarget} (fixed-path installers use default)."));
+                _statusLabel.Text = L.T($"Özel kurulum konumu etkin: {displayTarget}", $"Custom install folder active: {displayTarget}");
+                StatusMessageChanged?.Invoke(_statusLabel.Text);
+            }
+        }
+
+        if (notifyOwner)
+        {
+            CustomInstallDirectoryChanged?.Invoke(_customInstallDirectory);
+        }
+    }
+
     private async Task SearchAsync()
     {
         string query = _queryBox.Text.Trim();
@@ -291,7 +442,7 @@ internal sealed class WingetFullAccessView : UserControl
                 if (!IsDisposed)
                 {
                     _searchButton.Enabled = true;
-                    _searchButton.ButtonText = L.T("Depoda Ara", "Search Repo");
+                    _searchButton.ButtonText = L.T("Depoda Ara", "Search");
                 }
             }
         }
@@ -305,26 +456,41 @@ internal sealed class WingetFullAccessView : UserControl
             return;
         }
 
+        string? capturedBaseDir = _customInstallDirectory;
+        if (!string.IsNullOrWhiteSpace(capturedBaseDir)
+            && !WingetService.TryValidateBaseInstallDirectory(capturedBaseDir, out capturedBaseDir, out string dirError))
+        {
+            MessageBox.Show(
+                this,
+                dirError,
+                L.T("Kurulum Klasörü Artık Kullanılamıyor", "Install Folder No Longer Available"),
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
         int enqueued = 0;
+        int skippedDuplicate = 0;
         foreach (var item in selected)
         {
+            bool supportsCustom = _knownCustomLocationLookup?.Invoke(item.Id) ?? true;
             var appItem = new WingetAppItem
             {
                 Id = item.Id,
                 Name = item.Name,
                 Category = "Winget",
                 Description = L.T("Tüm Winget deposundan seçilen paket", "Package selected from full Winget repository"),
-                SupportsCustomLocation = false
+                SupportsCustomLocation = supportsCustom
             };
 
             var req = new QueueJobRequest
             {
-                DedupeKey = $"winget-install:{item.Id}",
+                DedupeKey = $"winget:{item.Id}",
                 DisplayName = L.T($"Winget Kur: {item.Name}", $"Winget Install: {item.Name}"),
                 JobType = QueueJobType.WingetInstall,
                 ExecuteAsync = async (log, progress, ct) =>
                 {
-                    var res = await _wingetService.InstallAppAsync(appItem, null, log, progress, ct);
+                    var res = await _wingetService.InstallAppAsync(appItem, capturedBaseDir, log, progress, ct);
                     bool ok = res.FinalState is WingetInstallState.Installed
                         or WingetInstallState.InstalledRebootRequired
                         or WingetInstallState.AlreadyInstalled;
@@ -337,16 +503,24 @@ internal sealed class WingetFullAccessView : UserControl
             if (resEnqueue.Status == QueueEnqueueStatus.Enqueued)
             {
                 enqueued++;
-                _statuses[item.Id] = (L.T("Sırada", "Queued"), _theme.AmberAlert);
+                _statuses[item.Id] = (L.T("Sırada", "Queued"), _theme.AmberAlert, L.T("Kurulum sırada bekliyor.", "Queued for installation."));
+            }
+            else if (resEnqueue.Status == QueueEnqueueStatus.DuplicateRejected)
+            {
+                skippedDuplicate++;
             }
         }
 
         _selectedIds.Clear();
         RefreshList();
 
-        if (enqueued > 0)
+        if (enqueued > 0 || skippedDuplicate > 0)
         {
-            string msg = L.T($"{enqueued} Winget paketi kurulum kuyruğuna eklendi.", $"Queued {enqueued} Winget package(s) for installation.");
+            string msg = skippedDuplicate > 0
+                ? L.T(
+                    $"{enqueued} paket kuyruğa eklendi, {skippedDuplicate} zaten kuyrukta olduğu için atlandı.",
+                    $"Queued {enqueued} package(s), skipped {skippedDuplicate} already in queue.")
+                : L.T($"{enqueued} Winget paketi kurulum kuyruğuna eklendi.", $"Queued {enqueued} Winget package(s) for installation.");
             _statusLabel.Text = msg;
             StatusMessageChanged?.Invoke(msg);
         }
@@ -384,7 +558,7 @@ internal sealed class WingetFullAccessView : UserControl
             _ => detail
         };
 
-        _statuses[packageId] = (shortText, col);
+        _statuses[packageId] = (shortText, col, detail);
         RefreshList();
     }
 
@@ -399,10 +573,10 @@ internal sealed class WingetFullAccessView : UserControl
     {
         var rows = _results.Select(item =>
         {
-            var (text, color) = _statuses.TryGetValue(item.Id, out var st)
+            var (text, color, detail) = _statuses.TryGetValue(item.Id, out var st)
                 ? st
-                : (L.T("Hazır", "Ready"), _theme.PhosphorReadableMuted);
-            return new SearchResultRow(item, _selectedIds.Contains(item.Id), text, color);
+                : (L.T("Hazır", "Ready"), _theme.PhosphorReadableMuted, string.Empty);
+            return new SearchResultRow(item, _selectedIds.Contains(item.Id), text, color, detail);
         }).ToList();
 
         _resultList.SetRows(rows);
@@ -429,6 +603,7 @@ internal sealed class WingetFullAccessView : UserControl
         if (disposing)
         {
             CancelActiveSearch();
+            _toolTip.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -437,7 +612,8 @@ internal sealed class WingetFullAccessView : UserControl
         WingetSearchResultItem Item,
         bool IsChecked,
         string StatusText,
-        Color StatusColor);
+        Color StatusColor,
+        string StatusDetail);
 
     private sealed class WingetSearchListView(CogitatorTheme theme) : CogitatorRowList<SearchResultRow>(theme)
     {
@@ -452,9 +628,13 @@ internal sealed class WingetFullAccessView : UserControl
         }
 
         protected override string GetRowToolTip(SearchResultRow row) =>
-            L.T(
-                $"{row.Item.Name} [{row.Item.Id}]\nSürüm: {row.Item.Version}\nDurum: {row.StatusText}",
-                $"{row.Item.Name} [{row.Item.Id}]\nVersion: {row.Item.Version}\nStatus: {row.StatusText}");
+            string.IsNullOrWhiteSpace(row.StatusDetail)
+                ? L.T(
+                    $"{row.Item.Name} [{row.Item.Id}]\nSürüm: {row.Item.Version}\nDurum: {row.StatusText}",
+                    $"{row.Item.Name} [{row.Item.Id}]\nVersion: {row.Item.Version}\nStatus: {row.StatusText}")
+                : L.T(
+                    $"{row.Item.Name} [{row.Item.Id}]\nSürüm: {row.Item.Version}\nDurum: {row.StatusText}\nAyrıntı: {row.StatusDetail}",
+                    $"{row.Item.Name} [{row.Item.Id}]\nVersion: {row.Item.Version}\nStatus: {row.StatusText}\nDetail: {row.StatusDetail}");
 
         protected override void DrawContent(Graphics g, Rectangle bounds, int contentW)
         {
@@ -464,24 +644,18 @@ internal sealed class WingetFullAccessView : UserControl
             }
 
             int checkColW = Math.Max(34, _theme.SmallMonoFont.Height * 2 + 8);
-            int statusColW = Math.Max(90, (int)(contentW * 0.14));
-            int verColW = Math.Max(90, (int)(contentW * 0.16));
-            int idColW = Math.Max(140, (int)(contentW * 0.34));
-            int xCheck = 6;
-            int nameColW = Math.Max(90, contentW - checkColW - idColW - verColW - statusColW - 22);
+            var cols = Compute5Columns(
+                contentW,
+                checkColW,
+                Math.Max(130, (int)(contentW * 0.32)),
+                Math.Max(84, (int)(contentW * 0.16)),
+                Math.Max(86, (int)(contentW * 0.15)));
 
-            int xName = xCheck + checkColW;
-            int xId = xName + nameColW + 4;
-            int xVer = xId + idColW + 4;
-            int xStatus = xVer + verColW + 4;
-            statusColW = Math.Max(40, contentW - xStatus - 2);
-
-            var hdrFlags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            TextRenderer.DrawText(g, L.T("Seç", "Sel"), _theme.SmallMonoFont, new Rectangle(xCheck, 1, checkColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Uygulama", "Application"), _theme.SmallMonoFont, new Rectangle(xName, 1, nameColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Paket ID", "Package ID"), _theme.SmallMonoFont, new Rectangle(xId, 1, idColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Sürüm", "Version"), _theme.SmallMonoFont, new Rectangle(xVer, 1, verColW, _headerHeight), _theme.BrassBright, hdrFlags);
-            TextRenderer.DrawText(g, L.T("Durum", "Status"), _theme.SmallMonoFont, new Rectangle(xStatus, 1, statusColW, _headerHeight), _theme.BrassBright, hdrFlags);
+            DrawCellText(g, L.T("Seç", "Sel"), new Rectangle(cols.X0, 1, cols.W0, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Uygulama", "Application"), new Rectangle(cols.X1, 1, cols.W1, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Paket ID", "Package ID"), new Rectangle(cols.X2, 1, cols.W2, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Sürüm", "Version"), new Rectangle(cols.X3, 1, cols.W3, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
+            DrawCellText(g, L.T("Durum", "Status"), new Rectangle(cols.X4, 1, cols.W4, _headerHeight), _theme.BrassBright, _theme.SmallMonoFont);
 
             using (var sep = new Pen(_theme.BrassDark, 1f))
             {
@@ -517,15 +691,15 @@ internal sealed class WingetFullAccessView : UserControl
                     g.FillRectangle(rowBg, rowRect);
                 }
 
-                TextRenderer.DrawText(g, row.IsChecked ? "[✓]" : "[ ]", _theme.SmallMonoFont, new Rectangle(xCheck, y, checkColW, _rowHeight),
+                TextRenderer.DrawText(g, row.IsChecked ? "[✓]" : "[ ]", _theme.SmallMonoFont, new Rectangle(cols.X0, y, cols.W0, _rowHeight),
                     row.IsChecked ? _theme.PhosphorPrimary : _theme.PhosphorDim, RowTextFlags);
-                TextRenderer.DrawText(g, row.Item.Name, _theme.BodyFont, new Rectangle(xName, y, nameColW, _rowHeight),
+                TextRenderer.DrawText(g, row.Item.Name, _theme.BodyFont, new Rectangle(cols.X1, y, cols.W1, _rowHeight),
                     row.IsChecked || i == _hoveredIndex ? _theme.PhosphorPrimary : _theme.PhosphorSecondary, RowTextFlags);
-                TextRenderer.DrawText(g, row.Item.Id, _theme.SmallMonoFont, new Rectangle(xId, y, idColW, _rowHeight),
+                TextRenderer.DrawText(g, row.Item.Id, _theme.SmallMonoFont, new Rectangle(cols.X2, y, cols.W2, _rowHeight),
                     _theme.PhosphorReadableMuted, RowTextFlags);
-                TextRenderer.DrawText(g, row.Item.Version, _theme.SmallMonoFont, new Rectangle(xVer, y, verColW, _rowHeight),
+                TextRenderer.DrawText(g, row.Item.Version, _theme.SmallMonoFont, new Rectangle(cols.X3, y, cols.W3, _rowHeight),
                     _theme.BrassBright, RowTextFlags);
-                TextRenderer.DrawText(g, row.StatusText, _theme.SmallMonoFont, new Rectangle(xStatus, y, statusColW, _rowHeight),
+                TextRenderer.DrawText(g, row.StatusText, _theme.SmallMonoFont, new Rectangle(cols.X4, y, cols.W4, _rowHeight),
                     row.StatusColor, RowTextFlags);
 
                 using var div = new Pen(Color.FromArgb(65, _theme.PhosphorDim), 1f);

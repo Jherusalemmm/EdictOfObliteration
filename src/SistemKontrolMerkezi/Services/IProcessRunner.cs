@@ -16,4 +16,17 @@ public interface IProcessRunner
         Action<string>? onErrorLine = null,
         Encoding? outputEncoding = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Yönetici yükseltmesini reddeden paketler (ör. msstore veya elevationProhibited Winget yükleyicileri)
+    /// için standart kullanıcı (Medium IL) jetonuyla çalıştırmayı dener.
+    /// </summary>
+    Task<CommandResult> RunUnelevatedAsync(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        Action<string>? onOutputLine = null,
+        Action<string>? onErrorLine = null,
+        Encoding? outputEncoding = null,
+        CancellationToken cancellationToken = default) =>
+        RunAsync(fileName, arguments, onOutputLine, onErrorLine, outputEncoding, cancellationToken);
 }

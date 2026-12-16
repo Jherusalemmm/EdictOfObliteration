@@ -51,14 +51,6 @@ public interface IAdvancedSystemService
         Action<string>? onOutputLine = null,
         CancellationToken cancellationToken = default);
 
-    Task<QueueJobOutcome> ResetNetworkStackAsync(
-        Action<string>? onOutputLine = null,
-        CancellationToken cancellationToken = default);
-
-    Task<QueueJobOutcome> RunSystemCorruptionScanAsync(
-        Action<string>? onOutputLine = null,
-        CancellationToken cancellationToken = default);
-
     Task<QueueJobOutcome> RefreshWingetSourcesAsync(
         Action<string>? onOutputLine = null,
         CancellationToken cancellationToken = default);

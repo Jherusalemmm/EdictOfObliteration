@@ -16,15 +16,6 @@ public sealed partial class MsStoreService : IMsStoreService
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9._-]{1,127}$", RegexOptions.Compiled)]
     private static partial Regex ValidStoreIdRegex();
 
-    [GeneratedRegex(@"\s{2,}", RegexOptions.Compiled)]
-    private static partial Regex MultiSpaceSplitRegex();
-
-    [GeneratedRegex(@"\b(9[A-Z0-9]{11}|XP[A-Z0-9]{12})\b", RegexOptions.Compiled)]
-    private static partial Regex CanonicalStoreIdTokenRegex();
-
-    [GeneratedRegex(@"^(\d+([.,]\d+)?\s*(KB|MB|GB)\s*/\s*\d+([.,]\d+)?\s*(KB|MB|GB)|%?\d{1,3}%?)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
-    private static partial Regex DownloadProgressLineRegex();
-
     private readonly IProcessRunner _processRunner;
 
     private string CatalogFilePath { get; }
@@ -104,9 +95,10 @@ public sealed partial class MsStoreService : IMsStoreService
             throw new FileNotFoundException(L.T("winget bulunamadı (Microsoft Store 'Uygulama Yükleyicisi' gerekli).", "winget not found (Microsoft Store 'App Installer' is required)."), wingetPath);
         }
 
-        var result = await _processRunner.RunAsync(
+        // Store uygulamalarının çoğu sürümü Unknown/Bilinmiyor bildirdiği için --include-unknown ve kullanıcı bağlamı kullanılır.
+        var result = await _processRunner.RunUnelevatedAsync(
             wingetPath,
-            ["upgrade", "--source", "msstore", "--accept-source-agreements", "--disable-interactivity"],
+            ["upgrade", "--source", "msstore", "--include-unknown", "--accept-source-agreements", "--disable-interactivity"],
             outputEncoding: Encoding.UTF8,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
@@ -158,28 +150,100 @@ public sealed partial class MsStoreService : IMsStoreService
         }
 
         string verb = isUpgrade ? "upgrade" : "install";
-        var arguments = new List<string>(11)
+        bool isUwpStoreId = app.Id.StartsWith('9');
+        bool includeUnknown = isUpgrade;
+
+        List<string> BuildArgs(bool useSilent, bool forceUserScope)
         {
-            verb,
-            "--id", app.Id,
-            "--exact",
-            "--source", "msstore",
-            "--silent",
-            "--disable-interactivity",
-            "--accept-package-agreements",
-            "--accept-source-agreements"
-        };
+            var args = new List<string>(13)
+            {
+                verb,
+                "--id", app.Id,
+                "--exact",
+                "--source", "msstore"
+            };
+            if (forceUserScope)
+            {
+                args.Add("--scope");
+                args.Add("user");
+            }
+            if (includeUnknown)
+            {
+                args.Add("--include-unknown");
+            }
+            if (useSilent)
+            {
+                args.Add("--silent");
+            }
+            args.Add("--disable-interactivity");
+            args.Add("--accept-package-agreements");
+            args.Add("--accept-source-agreements");
+            return args;
+        }
 
-        onOutputLine?.Invoke($"    winget {verb} --id {app.Id} --exact --source msstore --silent --disable-interactivity --accept-package-agreements --accept-source-agreements");
+        Task<CommandResult> ExecuteAsync(List<string> args, bool unelevated)
+        {
+            onOutputLine?.Invoke($"    winget {string.Join(' ', args)}");
+            // Aktif kurulum asla zorla öldürülmez (CancellationToken.None)
+            return unelevated
+                ? _processRunner.RunUnelevatedAsync(
+                    wingetPath,
+                    args,
+                    onOutputLine: line => RouteOutputLine(line, isErrorStream: false, onOutputLine, onProgressLine),
+                    onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
+                    outputEncoding: Encoding.UTF8,
+                    cancellationToken: CancellationToken.None)
+                : _processRunner.RunAsync(
+                    wingetPath,
+                    args,
+                    onOutputLine: line => RouteOutputLine(line, isErrorStream: false, onOutputLine, onProgressLine),
+                    onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
+                    outputEncoding: Encoding.UTF8,
+                    cancellationToken: CancellationToken.None);
+        }
 
-        // Aktif kurulum asla zorla öldürülmez (CancellationToken.None)
-        var result = await _processRunner.RunAsync(
-            wingetPath,
-            arguments,
-            onOutputLine: line => RouteOutputLine(line, isErrorStream: false, onOutputLine, onProgressLine),
-            onErrorLine: line => RouteOutputLine(line, isErrorStream: true, onOutputLine, onProgressLine),
-            outputEncoding: Encoding.UTF8,
-            cancellationToken: CancellationToken.None).ConfigureAwait(false);
+        bool useSilent = true;
+        bool useUserScope = isUwpStoreId;
+        bool unelevated = true;
+
+        var result = await ExecuteAsync(BuildArgs(useSilent, useUserScope), unelevated).ConfigureAwait(false);
+
+        // Bazı Store yükleyicileri --silent veya --scope user parametresini desteklemez (0x8A150059 / 0x8A150010)
+        if (result.ExitCode == ExitCodeUnsupportedArgument && useSilent)
+        {
+            onOutputLine?.Invoke(L.T(
+                $"[BİLGİ] {app.Name} sessiz kurulum (--silent) parametresini desteklemiyor; standart Store akışıyla deneniyor...",
+                $"[INFO] {app.Name} does not support --silent; retrying without --silent..."));
+            useSilent = false;
+            result = await ExecuteAsync(BuildArgs(useSilent, useUserScope), unelevated).ConfigureAwait(false);
+        }
+
+        if (result.ExitCode is ExitCodeInstallSystemNotSupported or ExitCodeNoApplicableInstaller && !useUserScope)
+        {
+            onOutputLine?.Invoke(L.T(
+                $"[BİLGİ] {app.Name} kullanıcı kapsamıyla (--scope user) yeniden deneniyor...",
+                $"[INFO] Retrying {app.Name} with --scope user..."));
+            useUserScope = true;
+            result = await ExecuteAsync(BuildArgs(useSilent, useUserScope), unelevated).ConfigureAwait(false);
+        }
+
+        // Bazı XP... Win32 Store yükleyicileri yönetici yetkisi isteyebilir (0x8A150019)
+        if (unelevated && result.ExitCode == ExitCodeCommandRequiresAdmin)
+        {
+            onOutputLine?.Invoke(L.T(
+                $"[BİLGİ] {app.Name} yönetici yetkisi gerektiriyor; yükseltilmiş bağlamda yeniden deneniyor...",
+                $"[INFO] {app.Name} requires administrator privileges; retrying elevated..."));
+            unelevated = false;
+            useUserScope = false;
+            result = await ExecuteAsync(BuildArgs(useSilent, useUserScope), unelevated).ConfigureAwait(false);
+        }
+
+        // Eğer kullanıcı bağlamında Store oturumu/hizmeti beklenmedik şekilde 0x8A15001E verirse elevated değil ama scope'suz bir kez daha dene
+        if (useUserScope && result.ExitCode is ExitCodeUnsupportedArgument or ExitCodeNoApplicableInstaller)
+        {
+            useUserScope = false;
+            result = await ExecuteAsync(BuildArgs(useSilent, useUserScope), unelevated).ConfigureAwait(false);
+        }
 
         return InterpretOutcome(result, isUpgrade);
     }
@@ -203,27 +267,12 @@ public sealed partial class MsStoreService : IMsStoreService
             return new QueueJobOutcome(false, L.T("İşleme devam etmek için Windows'u yeniden başlatın.", "Restart Windows before continuing."), RebootRequired: true);
         }
 
-        if (result.ExitCode is ExitCodeUpdateNotApplicable or ExitCodePackageAlreadyInstalled or ExitCodeInstallAlreadyInstalled)
+        if (IsAlreadyInstalledOrUpToDate(result.ExitCode))
         {
             return new QueueJobOutcome(true, L.T("Zaten güncel sürüm kurulu.", "Already up to date."));
         }
 
-        if (result.ExitCode == ExitCodeMsiAlreadyRunning)
-        {
-            return new QueueJobOutcome(false, L.T("Başka bir Windows kurulumu çalışıyor (Kod: 1618).", "Another Windows installer is already running (Code: 1618)."));
-        }
-
-        string source = !string.IsNullOrWhiteSpace(result.StandardError) ? result.StandardError : result.StandardOutput;
-        string? lastLine = source
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-            .Select(l => l.Trim())
-            .LastOrDefault(l => l.Length > 2 && !IsProgressBarFrame(l));
-
-        string summary = string.IsNullOrWhiteSpace(lastLine)
-            ? L.T($"Hata (Kod: 0x{result.ExitCode:X8})", $"Error (Code: 0x{result.ExitCode:X8})")
-            : L.T($"{lastLine} (Kod: 0x{result.ExitCode:X8})", $"{lastLine} (Code: 0x{result.ExitCode:X8})");
-
-        return new QueueJobOutcome(false, summary);
+        return new QueueJobOutcome(false, FormatFailureSummary(result));
     }
 
     internal static IReadOnlyList<MsStoreAppItem> ParseSearchOutput(string rawOutput)
@@ -231,39 +280,23 @@ public sealed partial class MsStoreService : IMsStoreService
         var items = new List<MsStoreAppItem>();
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        bool pastSeparator = false;
-        foreach (string rawLine in rawOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var row in WingetTableParser.Parse(rawOutput, IsValidStoreId, isStore: true, expectedSource: "msstore"))
         {
-            string line = rawLine.Trim();
-            if (!pastSeparator)
-            {
-                if (IsSeparatorLine(line))
-                {
-                    pastSeparator = true;
-                }
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("---", StringComparison.Ordinal))
+            if (!seenIds.Add(row.Id))
             {
                 continue;
             }
 
-            if (!TryExtractNameAndStoreId(line, out string name, out string id, out string version))
+            string version = string.Equals(row.Col3, "msstore", StringComparison.OrdinalIgnoreCase)
+                ? string.Empty
+                : row.Col3;
+            items.Add(new MsStoreAppItem
             {
-                continue;
-            }
-
-            if (IsValidStoreId(id) && seenIds.Add(id))
-            {
-                items.Add(new MsStoreAppItem
-                {
-                    Id = id,
-                    Name = name,
-                    AvailableVersion = version,
-                    IsUpgradeCandidate = false
-                });
-            }
+                Id = row.Id,
+                Name = row.Name,
+                AvailableVersion = version,
+                IsUpgradeCandidate = false
+            });
         }
 
         return items;
@@ -274,101 +307,32 @@ public sealed partial class MsStoreService : IMsStoreService
         var items = new List<MsStoreAppItem>();
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        bool pastSeparator = false;
-        foreach (string rawLine in rawOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var row in WingetTableParser.Parse(rawOutput, IsValidStoreId, isStore: true, expectedSource: "msstore"))
         {
-            string line = rawLine.Trim();
-            if (!pastSeparator)
-            {
-                if (IsSeparatorLine(line))
-                {
-                    pastSeparator = true;
-                }
-                continue;
-            }
-
-            if (string.IsNullOrWhiteSpace(line) || line.StartsWith("---", StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(row.Col3) || string.IsNullOrWhiteSpace(row.Col4))
             {
                 continue;
             }
 
-            string[] parts = MultiSpaceSplitRegex().Split(line);
-            if (parts.Length >= 4 && IsValidStoreId(parts[1]) && seenIds.Add(parts[1]))
+            if (string.Equals(row.Col4, "msstore", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (seenIds.Add(row.Id))
             {
                 items.Add(new MsStoreAppItem
                 {
-                    Name = parts[0].Trim(),
-                    Id = parts[1].Trim(),
-                    CurrentVersion = parts[2].Trim(),
-                    AvailableVersion = parts[3].Trim(),
+                    Name = row.Name,
+                    Id = row.Id,
+                    CurrentVersion = row.Col3,
+                    AvailableVersion = row.Col4,
                     IsUpgradeCandidate = true
                 });
-                continue;
-            }
-
-            // Uzun uygulama adı sütuna yapıştıysa kanonik Store ID'sini yakala
-            var idMatch = CanonicalStoreIdTokenRegex().Match(line);
-            if (idMatch.Success && IsValidStoreId(idMatch.Value) && seenIds.Add(idMatch.Value))
-            {
-                string name = line[..idMatch.Index].Trim();
-                string tail = line[(idMatch.Index + idMatch.Length)..].Trim();
-                string[] tailParts = tail.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                string currentVer = tailParts.Length >= 1 ? tailParts[0] : string.Empty;
-                string availVer = tailParts.Length >= 2 ? tailParts[1] : string.Empty;
-
-                if (!string.IsNullOrWhiteSpace(name))
-                {
-                    items.Add(new MsStoreAppItem
-                    {
-                        Name = name,
-                        Id = idMatch.Value,
-                        CurrentVersion = currentVer,
-                        AvailableVersion = availVer,
-                        IsUpgradeCandidate = true
-                    });
-                }
             }
         }
 
         return items;
-    }
-
-    private static bool TryExtractNameAndStoreId(string line, out string name, out string id, out string version)
-    {
-        name = string.Empty;
-        id = string.Empty;
-        version = string.Empty;
-
-        // Önce kanonik Store ID (9XXXXXXXXXXX veya XPXXXXXXXXXXXX) ile yüksek kesinlikli ayrıştırma
-        var tokenMatch = CanonicalStoreIdTokenRegex().Match(line);
-        if (tokenMatch.Success && tokenMatch.Index > 0)
-        {
-            name = line[..tokenMatch.Index].Trim();
-            id = tokenMatch.Value.Trim();
-            string tail = line[(tokenMatch.Index + tokenMatch.Length)..].Trim();
-            string[] tailParts = MultiSpaceSplitRegex().Split(tail);
-            if (tailParts.Length >= 1 && !string.Equals(tailParts[0], "msstore", StringComparison.OrdinalIgnoreCase))
-            {
-                version = tailParts[0].Trim();
-            }
-            return !string.IsNullOrWhiteSpace(name);
-        }
-
-        string[] parts = MultiSpaceSplitRegex().Split(line);
-        if (parts.Length >= 2 && IsValidStoreId(parts[1]))
-        {
-            name = parts[0].Trim();
-            id = parts[1].Trim();
-            version = parts.Length >= 3 ? parts[2].Trim() : string.Empty;
-            return !string.IsNullOrWhiteSpace(name);
-        }
-
-        return false;
-    }
-
-    private static bool IsSeparatorLine(string line)
-    {
-        return line.Length >= 12 && line.All(c => c == '-');
     }
 
     private static void RouteOutputLine(
@@ -384,7 +348,7 @@ public sealed partial class MsStoreService : IMsStoreService
 
         foreach (string segment in rawLine.Split('\r', StringSplitOptions.RemoveEmptyEntries))
         {
-            string trimmed = segment.Trim();
+            string trimmed = StripAnsi(segment).Trim();
             if (string.IsNullOrEmpty(trimmed))
             {
                 continue;
@@ -395,7 +359,7 @@ public sealed partial class MsStoreService : IMsStoreService
                 continue;
             }
 
-            if (!isErrorStream && IsProgressBarFrame(trimmed))
+            if (!isErrorStream && IsProgressOrSpinnerFrame(trimmed))
             {
                 onProgressLine?.Invoke(ExtractReadableProgress(trimmed));
                 continue;
@@ -403,26 +367,5 @@ public sealed partial class MsStoreService : IMsStoreService
 
             onOutputLine?.Invoke(isErrorStream ? $"    [STDERR] {trimmed}" : $"    {trimmed}");
         }
-    }
-
-    private static bool IsProgressBarFrame(string line)
-    {
-        return line.Any(c => c is '█' or '▓' or '▒' or '░' or '■' or '□')
-            || DownloadProgressLineRegex().IsMatch(line);
-    }
-
-    private static string ExtractReadableProgress(string progressLine)
-    {
-        var cleaned = new StringBuilder(progressLine.Length);
-        foreach (char c in progressLine)
-        {
-            if (c is not ('█' or '▓' or '▒' or '░' or '■' or '□'))
-            {
-                cleaned.Append(c);
-            }
-        }
-
-        string text = cleaned.ToString().Trim();
-        return string.IsNullOrEmpty(text) ? L.T("İndiriliyor...", "Downloading...") : text;
     }
 }

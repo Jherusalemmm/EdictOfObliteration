@@ -18,11 +18,20 @@ internal sealed class ApplicationUpdateService : IDisposable
 {
     private const int MaxHttpsRedirects = 5;
     private readonly HttpClient _client = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(15) };
-    public static Version CurrentVersion => typeof(ApplicationUpdateService).Assembly.GetName().Version ?? new Version(1, 0, 0);
+    private static readonly Version s_currentVersion = CreateCurrentVersion();
+    public static Version CurrentVersion => s_currentVersion;
+
+    private static Version CreateCurrentVersion()
+    {
+        var raw = typeof(ApplicationUpdateService).Assembly.GetName().Version ?? new Version(1, 0, 0, 0);
+        return new Version(raw.Major, raw.Minor, Math.Max(0, raw.Build), Math.Max(0, raw.Revision));
+    }
 
     public ApplicationUpdateService()
     {
         _client.DefaultRequestHeaders.UserAgent.ParseAdd("EdictOfObliteration/" + CurrentVersion.ToString(3));
+        _client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        _client.DefaultRequestHeaders.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
     }
 
     public static bool IsConfigured()
@@ -48,7 +57,19 @@ internal sealed class ApplicationUpdateService : IDisposable
         string path = Path.Combine(AppContext.BaseDirectory, "Data", "updates.json");
         if (File.Exists(path))
         {
-            return File.ReadAllText(path);
+            try
+            {
+                string diskJson = File.ReadAllText(path);
+                if (!string.IsNullOrWhiteSpace(diskJson))
+                {
+                    using var _ = JsonDocument.Parse(diskJson);
+                    return diskJson;
+                }
+            }
+            catch
+            {
+                // Harici dosya bozuksa gömülü kopyaya düş.
+            }
         }
 
         using var stream = typeof(ApplicationUpdateService).Assembly
@@ -81,13 +102,26 @@ internal sealed class ApplicationUpdateService : IDisposable
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         using var response = await GetHttpsAsync(new Uri($"https://api.github.com/repos/{repo}/releases/latest"), HttpCompletionOption.ResponseContentRead, timeout.Token);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+        {
+            throw new InvalidOperationException(L.T(
+                "GitHub API istek sınırı aşıldı. Lütfen birkaç dakika sonra tekrar deneyin.",
+                "GitHub API rate limit exceeded. Please try again in a few minutes."));
+        }
+
         response.EnsureSuccessStatusCode();
         using var release = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
         var root = release.RootElement;
         string tag = root.TryGetProperty("tag_name", out var tagProp) && tagProp.ValueKind == JsonValueKind.String
-            ? tagProp.GetString() ?? ""
+            ? (tagProp.GetString() ?? "").Trim()
             : "";
-        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var version))
+        string versionPart = tag.TrimStart('v', 'V').Split(['-', '+'], 2)[0].Trim();
+        if (!Version.TryParse(versionPart, out var version))
             throw new InvalidDataException(L.T("Sürüm numarası geçersiz.", "Invalid release version."));
         var normalized = new Version(version.Major, version.Minor, Math.Max(0, version.Build), Math.Max(0, version.Revision));
         if (normalized <= CurrentVersion) return null;
@@ -108,7 +142,7 @@ internal sealed class ApplicationUpdateService : IDisposable
             if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri)
                 || uri.Scheme != Uri.UriSchemeHttps
                 || !uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
-                || !uri.AbsolutePath.StartsWith($"/{repo}/releases/download/", StringComparison.Ordinal))
+                || !uri.AbsolutePath.StartsWith($"/{repo}/releases/download/", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException(L.T("Güvenilmeyen indirme adresi.", "Untrusted download address."));
             return uri;
         }
@@ -142,12 +176,17 @@ internal sealed class ApplicationUpdateService : IDisposable
 
         onStageChanged?.Invoke(L.T("SHA-256 doğrulama dosyası indiriliyor…", "Downloading SHA-256 checksum…"));
         string checksumBody;
-        using (var checksumResponse = await GetHttpsAsync(release.Checksum, HttpCompletionOption.ResponseContentRead, token))
+        using (var checksumTimeout = CancellationTokenSource.CreateLinkedTokenSource(token))
         {
+            checksumTimeout.CancelAfter(TimeSpan.FromSeconds(30));
+            using var checksumResponse = await GetHttpsAsync(release.Checksum, HttpCompletionOption.ResponseContentRead, checksumTimeout.Token);
             checksumResponse.EnsureSuccessStatusCode();
-            checksumBody = await checksumResponse.Content.ReadAsStringAsync(token);
+            checksumBody = await checksumResponse.Content.ReadAsStringAsync(checksumTimeout.Token);
         }
-        string expected = checksumBody.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+        string expected = (checksumBody.TrimStart('\uFEFF')
+            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault() ?? "")
+            .TrimStart('\uFEFF');
         if (!Regex.IsMatch(expected, @"\A[0-9a-fA-F]{64}\z")) throw new InvalidDataException(L.T("SHA-256 dosyası geçersiz.", "Invalid SHA-256 file."));
 
         onStageChanged?.Invoke(L.T("Yeni sürüm indiriliyor…", "Downloading new release…"));
@@ -181,7 +220,6 @@ internal sealed class ApplicationUpdateService : IDisposable
             }
             token.ThrowIfCancellationRequested();
             File.Move(temporary, destination, overwrite: true);
-            progress?.Report(1d);
         }
         finally
         {
